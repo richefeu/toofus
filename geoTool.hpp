@@ -51,6 +51,10 @@ public:
 
   // Adapted from @see http://softsurfer.com/Archive/algorithm_0105/algorithm_0105.htm#Segment-Triangle
   // Intersection of a Ray/Segment with a Triangle
+  // Return: -1 = the triangle is degenerated (its vertices are aligned)
+  //          0 = no intersection
+  //          1 = the ray crosses the triangle
+  //          2 = the ray is in the plane of the triangle
   static int intersectTriangle(const vec3r &orig, const vec3r &dir, const vec3r &vert0, const vec3r &vert1,
                                const vec3r &vert2) {
     vec3r u, v, n;
@@ -61,7 +65,8 @@ public:
     u = vert1 - vert0;
     v = vert2 - vert0;
     n = cross(u, v);
-    // Here we suppose that the triangle is not degenerated
+    // A degenerated triangle (n = 0) would else be seen as a ray in its plane (2)
+    if (n * n <= 1.0e-30 * (u * u) * (v * v)) { return -1; }
     w0 = orig - vert0;
     a  = -(n * w0);
     b  = n * dir;

@@ -66,7 +66,7 @@ public:
     //  remove nv-2 Vertices, creating 1 triangle every time
     int count = 2 * nv; // error detection
 
-    for (int m = 0, v = nv - 1; nv > 2;) {
+    for (int /*m = 0,*/ v = nv - 1; nv > 2;) {
       // if we loop, it is probably a non-simple polygon
       if (0 >= (count--)) {
         // TriangulatePolygon: ERROR - probable bad polygon!
@@ -93,7 +93,7 @@ public:
         result.push_back(a);
         result.push_back(b);
         result.push_back(c);
-        m++;
+        //m++;
 
         // remove v from remaining polygon
         for (s = v, t = v + 1; t < nv; s++, t++) V[s] = V[t];
