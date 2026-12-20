@@ -154,11 +154,12 @@ public:
   }
 
   /*
+   * Beware: the derivative is a function of the ACTIVATED value y = func(x), not of x.
    * Example:
 
     Neuron::setHiddenLayerActivation(
       [](double x) -> double {return tanh(x);},
-      [](double x) -> double {return 1.0 - tanh(x)*tanh(x);}
+      [](double y) -> double {return 1.0 - y * y;}
     );
 
   */
@@ -172,17 +173,23 @@ public:
                                        std::function<double(double)> funcDerivative) {
     outputLayerActivationFunction           = func;
     outputLayerActivationFunctionDerivative = funcDerivative;
+    outputLayerSoftmax                      = false;
   }
 
   /*
    * Example:
      Neuron::setActivation("ReLU", HIDDEN_LAYERS);
+
+   * The names are ReLU, LReLU, ELU, tanh, sigmoid, none, and softmax (output layer only).
+   * The cost that is minimized is 1/2 * sum (target - output)^2, except with softmax: it is then the cross-entropy
+   * -sum target * log(output), and the sum of the targets has to be 1.
+   * The last parameter is not used anymore (it was needed by softmax).
   */
   static void setActivation(std::string activationName, int hiddenOrOutput = HIDDEN_LAYERS,
-                            Layer *outputLayer = nullptr) {
+                            Layer * /*outputLayer*/ = nullptr) {
 
     std::function<double(double)> Function;
-    std::function<double(double)> FunctionDerivative;
+    std::function<double(double)> FunctionDerivative; // function of the activated value
     double *param = nullptr;
     if (hiddenOrOutput == HIDDEN_LAYERS) {
       param = &(Neuron::hiddenLayerActivationFunctionParameter);
@@ -193,8 +200,8 @@ public:
     if (activationName == "ReLU") {
       Function           = [](double x) -> double { return std::max(0.0, x); };
       FunctionDerivative = [](double x) -> double {
-        if (x < 0.0) { return 0.0; }
-        return 1.0;
+        if (x > 0.0) { return 1.0; }
+        return 0.0;
       };
     } else if (activationName == "LReLU") {
       Function           = [](double x) -> double { return std::max(0.1 * x, x); };
@@ -209,33 +216,29 @@ public:
         return x;
       };
       FunctionDerivative = [param](double x) -> double {
-        if (x < 0.0) return *param * exp(x);
-        return 1.0;
+        if (x > 0.0) return 1.0;
+        return x + *param;
       };
     } else if (activationName == "softmax") {
-      assert(outputLayer != nullptr);
-      Function = [outputLayer](double x) -> double {
-        double sum = 0.0;
-        for (unsigned i = 0; i < outputLayer->size() - 1; ++i) { sum += exp((*outputLayer)[i].getOutputVal()); }
-        return x / sum;
-      };
-      FunctionDerivative = [outputLayer](double x) -> double {
-        double sum = 0.0;
-        for (unsigned i = 0; i < outputLayer->size() - 1; ++i) { sum += exp((*outputLayer)[i].getOutputVal()); }
-        return 1.0 / sum;
-      };
+      if (hiddenOrOutput != OUTPUT_LAYER) {
+        std::cerr << "@Neuron::setActivation, softmax is only for the output layer\n";
+        return;
+      }
+      // The exponentials are done in DANN::feedForward. With the cross-entropy, the gradient is (target - output)
+      Function           = [](double x) -> double { return x; };
+      FunctionDerivative = [](double) -> double { return 1.0; };
     } else if (activationName == "tanh") {
       Function           = [](double x) -> double { return tanh(x); };
-      FunctionDerivative = [](double x) -> double { return 1.0 - tanh(x) * tanh(x); };
+      FunctionDerivative = [](double x) -> double { return 1.0 - x * x; };
     } else if (activationName == "sigmoid") {
       Function           = [](double x) -> double { return 1.0 / (1.0 + exp(-x)); };
-      FunctionDerivative = [](double x) -> double {
-        double sig = 1.0 / (1.0 + exp(-x));
-        return sig * (1.0 - sig);
-      };
+      FunctionDerivative = [](double x) -> double { return x * (1.0 - x); };
     } else if (activationName == "none") {
       Function           = [](double x) -> double { return x; };
-      FunctionDerivative = [](double x) -> double { return 1.0; };
+      FunctionDerivative = [](double) -> double { return 1.0; };
+    } else {
+      std::cerr << "@Neuron::setActivation, unknown activation function: " << activationName << '\n';
+      return;
     }
 
     if (hiddenOrOutput == HIDDEN_LAYERS) {
@@ -244,7 +247,13 @@ public:
     } else if (hiddenOrOutput == OUTPUT_LAYER) {
       Neuron::outputLayerActivationFunction           = Function;
       Neuron::outputLayerActivationFunctionDerivative = FunctionDerivative;
+      Neuron::outputLayerSoftmax                      = (activationName == "softmax");
     }
+  }
+
+  /// Softmax involves all the neurons of the output layer, so it is applied by DANN::feedForward
+  static bool isOutputLayerSoftmax() {
+    return Neuron::outputLayerSoftmax;
   }
 
   static void setWeightinitialization(double range, double shift) {
@@ -280,6 +289,7 @@ private:
   static std::function<double(double)> hiddenLayerActivationFunctionDerivative;
   static std::function<double(double)> outputLayerActivationFunction;
   static std::function<double(double)> outputLayerActivationFunctionDerivative;
+  static bool outputLayerSoftmax;
 
   static double weightInitMultiplier;
   static double weightInitShift;
@@ -313,15 +323,16 @@ DANN_INLINE_VAR std::function<double(double)> Neuron::hiddenLayerActivationFunct
 DANN_INLINE_VAR std::function<double(double)> Neuron::outputLayerActivationFunction = [](double x) -> double {
   return x;
 };
-DANN_INLINE_VAR std::function<double(double)> Neuron::outputLayerActivationFunctionDerivative = [](double x) -> double {
+DANN_INLINE_VAR std::function<double(double)> Neuron::outputLayerActivationFunctionDerivative = [](double) -> double {
   return 1.0;
 };
+DANN_INLINE_VAR bool Neuron::outputLayerSoftmax = false;
 
 DANN_INLINE_VAR double Neuron::eta   = 0.1;
 DANN_INLINE_VAR double Neuron::alpha = 0.5;
 
-DANN_INLINE_VAR double Neuron::hiddenLayerActivationFunctionParameter = 0.0;
-DANN_INLINE_VAR double Neuron::outputLayerActivationFunctionParameter = 0.0;
+DANN_INLINE_VAR double Neuron::hiddenLayerActivationFunctionParameter = 1.0;
+DANN_INLINE_VAR double Neuron::outputLayerActivationFunctionParameter = 1.0;
 
 DANN_INLINE_VAR double Neuron::weightInitMultiplier = 1.0;
 DANN_INLINE_VAR double Neuron::weightInitShift      = 0.0;
@@ -357,10 +368,13 @@ public:
         m_layers[layerNum][n].feedForward(prevLayer, isLastLayer);
       }
     }
+
+    if (Neuron::isOutputLayerSoftmax()) applySoftmax(m_layers.back());
   }
 
   void backProp(const std::vector<double> &targetVals) {
     Layer &outputLayer = m_layers.back();
+    assert(targetVals.size() == outputLayer.size() - 1);
     m_error            = 0.0;
 
     for (unsigned n = 0; n < outputLayer.size() - 1; ++n) {
@@ -417,6 +431,20 @@ public:
   }
 
 private:
+  static void applySoftmax(Layer &layer) {
+    const size_t nb = layer.size() - 1; // without the bias
+    if (nb == 0) return;
+    // The biggest value is removed to avoid the overflow of exp
+    double biggest = layer[0].getOutputVal();
+    for (size_t n = 1; n < nb; ++n) { biggest = std::max(biggest, layer[n].getOutputVal()); }
+    double sum = 0.0;
+    for (size_t n = 0; n < nb; ++n) {
+      layer[n].setOutputVal(exp(layer[n].getOutputVal() - biggest));
+      sum += layer[n].getOutputVal();
+    }
+    for (size_t n = 0; n < nb; ++n) { layer[n].setOutputVal(layer[n].getOutputVal() / sum); }
+  }
+
   std::vector<Layer> m_layers; // m_layers[layerNum][neuronNum]
   double m_error{0.0};
   double m_recentAverageError{0.0};

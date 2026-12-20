@@ -172,11 +172,6 @@ Rien n'a été changé pour ces points : il faut choisir le comportement voulu.
 ### Peuvent changer des résultats
 - [ ] **Produits d'inertie** : `geoTool::inertiaDivMassTetrahedron` renvoie `+∫xy` hors diagonale. Le tenseur
       d'inertie habituel a `-∫xy`. Convention voulue ? (un test existant fixe le signe actuel)
-- [ ] **Réseaux de neurones** : la dérivée est appliquée à une sortie *déjà activée*. C'est juste pour `dsigmoid`
-      et pour le `tanh` par défaut de `DANN`, mais faux pour `dTanh` (`NeuralNetwork`) et pour `"tanh"`,
-      `"sigmoid"`, `"ELU"` choisis avec `Neuron::setActivation`.
-- [ ] **`NeuralNetwork::train`** : l'erreur de la couche cachée est calculée après la mise à jour de `W_ho`
-      (l'usage est de la calculer avant).
 - [ ] **`-2^2` vaut 4** dans tous les analyseurs d'expressions (−4 en Python ou Fortran).
 - [ ] **`nanoExprParser2`, variable inconnue** : renvoie 0 et `true` (un test existant le fixe). En faire une erreur ?
 - [ ] **`PeriodicNearestNeighbors::getNeighbors(dmax)`** oublie des voisins si `dmax > 1/gridSize`. Erreur, ou
@@ -208,3 +203,13 @@ Rien n'a été changé pour ces points : il faut choisir le comportement voulu.
 - `linkCells` : `HALF_CONNECTED_LINKCELLS` fonctionne (elle était ignorée). Même résultat, 1,3 à 2 fois plus vite avec un
   test de distance, 1,05 à 1,5 fois avec un test d'OBB (un seul thread). Attention : `if (j <= i) continue;` perd alors
   des paires. `forEachCandidatePair` parcourt les paires correctement quelles que soient les options.
+- Réseaux de neurones : l'apprentissage suit maintenant le vrai gradient (vérifié par différences finies pour toutes les
+  activations). **Les résultats d'un apprentissage changent** ; un réseau déjà enregistré donne les mêmes réponses.
+  - Les dérivées sont toutes des fonctions de la valeur *déjà activée* (`dTanh`, `dBinary`, `dReLU` ; `"tanh"`,
+    `"sigmoid"`, `"ELU"`, `"ReLU"` de `DANN`). C'est aussi ce que doivent respecter les fonctions de l'utilisateur.
+  - `NeuralNetwork::train` : l'erreur de la couche cachée utilise les poids d'avant la correction, et tient compte de la
+    dérivée de la couche de sortie (elle était oubliée : les pas sont plus petits, `learnRate` est peut-être à revoir).
+  - `NeuralNetwork` : les poids et les biais initiaux étaient tirés avec la même suite de nombres, identique pour tous les
+    réseaux. Ils dépendent maintenant de `srand`. `save` garde tous les chiffres ; un fichier illisible est signalé.
+  - `DANN` : `"softmax"` refaite (avec l'entropie croisée) ; paramètre de `"ELU"` à 1 par défaut (0 donnait `"ReLU"`) ;
+    un nom d'activation inconnu est signalé et ignoré.

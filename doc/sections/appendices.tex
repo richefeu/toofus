@@ -48,8 +48,6 @@ These points are known, and have been left as they are because existing programs
 \bottomrule
 \endfoot
 \hpp{geoTool.hpp} & the products of inertia of a tetrahedron are $+\int xy$, not $-\int xy$\\
-\hpp{NeuralNetwork.hpp}, \hpp{DeepNeuralNetwork.hpp} & the derivative receives a value that is already activated. This is right for \code{SIGMOID_ACTIVATOR_ID} and for the default function of \texttt{DANN}, but wrong for \code{TANH_ACTIVATOR_ID}, and for \texttt{"tanh"}, \texttt{"sigmoid"} and \texttt{"ELU"} chosen with \texttt{setActivation}\\
-\hpp{NeuralNetwork.hpp} & the error of the hidden layer is computed after the update of the output weights\\
 \hpp{exprParser.hpp} and the two \texttt{nanoExprParser} & \code{-2^2} is worth 4\\
 \hpp{nanoExprParser2.hpp} & an unknown variable is worth 0, without any error\\
 \hpp{PeriodicNearestNeighbors.hpp} & some neighbors are missed if \code{dmax > 1/gridSize}\\

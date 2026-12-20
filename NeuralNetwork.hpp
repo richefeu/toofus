@@ -25,7 +25,9 @@
 #include <ctime>
 #include <fstream>
 #include <functional>
+#include <iomanip>
 #include <iostream>
+#include <limits>
 #include <random>
 #include <vector>
 
@@ -59,11 +61,12 @@ inline void cmatrix_getSizes(cmatrix &m, size_t &rows, size_t &cols) {
   cols = m.empty() ? 0 : m[0].size();
 }
 
+// The generator is seeded with rand(), so that each call gives different values (srand makes them reproducible)
 inline void cmatrix_randomize_gaussian_inplace(cmatrix &m, double stddev = 1.0) {
   size_t rows, cols;
   cmatrix_getSizes(m, rows, cols);
 
-  std::default_random_engine generator;
+  std::default_random_engine generator((unsigned int)rand());
   std::normal_distribution<double> distribution(0.0, stddev);
 
   for (size_t i = 0; i < rows; i++) {
@@ -81,7 +84,7 @@ inline void cmatrix_randomize_inplace(cmatrix &m, double min = -1.0, double max 
 }
 
 inline void cvector_randomize_gaussian_inplace(cvector &v, double stddev = 1.0) {
-  std::default_random_engine generator;
+  std::default_random_engine generator((unsigned int)rand());
   std::normal_distribution<double> distribution(0.0, stddev);
   for (size_t i = 0; i < v.size(); i++) { v[i] = distribution(generator); }
 }
@@ -146,6 +149,8 @@ inline void print(cvector &v) {
 }
 
 // ==================== ACTIVATORS ============================
+// Beware: the derivatives (dsigmoid, dTanh...) are functions of the ACTIVATED value.
+// For example, the derivative of sigmoid at x is dsigmoid(sigmoid(x))
 
 // SIGMOID
 const int SIGMOID_ACTIVATOR_ID = 0;
@@ -165,8 +170,7 @@ inline double Tanh(double x) {
   return tanh(x);
 }
 inline double dTanh(double s) {
-  double th = tanh(s);
-  return (1.0 - th * th);
+  return (1.0 - s * s);
 }
 inline double invTanh(double y) {
   return 0.5 * log((1.0 + y) / (1.0 - y));
@@ -179,8 +183,8 @@ inline double binary(double x) {
   if (x < 0.0) return 0.0;
   return 1.0;
 }
-inline double dBinary(double x) {
-  if (fabs(x) < 1.0) return 0.5;
+inline double dBinary(double s) {
+  if (s > 0.0 && s < 1.0) return 0.5;
   return 0.0;
 }
 inline double invBinary(double y) {
@@ -192,22 +196,22 @@ const int IDENTITY_ACTIVATOR_ID = 3;
 inline double identity(double x) {
   return x;
 }
-inline double dIdentity(double s) {
+inline double dIdentity(double /*s*/) {
   return 1.0;
 }
 inline double invIdentity(double y) {
   return y;
 }
 
-// BINARY STEP
+// RELU
 const int RELU_ACTIVATOR_ID = 4;
 inline double reLU(double x) {
   if (x < 0.0) return 0.0;
   return x;
 }
-inline double dReLU(double x) {
-  if (x < 0.0) return 0.0;
-  return 1.0;
+inline double dReLU(double s) {
+  if (s > 0.0) return 1.0;
+  return 0.0;
 }
 inline double invReLU(double y) {
   if (y < 0.0) return -1.0;
@@ -221,15 +225,15 @@ inline double invReLU(double y) {
 class NeuralNetwork {
 
   std::function<double(double)> Activatorfunc;
-  std::function<double(double)> dActivatorfunc;
+  std::function<double(double)> dActivatorfunc; // function of the activated value
   std::function<double(double)> invActivatorfunc;
 
 public:
   int activatorId;
-  size_t nbInputs;
-  size_t nbHiddenNodes;
-  size_t nbOutputs;
-  double learnRate;
+  size_t nbInputs{0};
+  size_t nbHiddenNodes{0};
+  size_t nbOutputs{0};
+  double learnRate{0.0};
 
   cmatrix W_ih;
   cvector bias_h;
@@ -262,6 +266,11 @@ public:
     file >> actId;
     setActivator(actId);
     file >> nbInputs >> nbHiddenNodes >> nbOutputs >> learnRate;
+    if (!file) {
+      std::cerr << "@NeuralNetwork::NeuralNetwork, cannot read file " << filename << '\n';
+      nbInputs = nbHiddenNodes = nbOutputs = 0;
+      return;
+    }
 
     W_ih = cmatrix_create(nbHiddenNodes, nbInputs);
     for (size_t i = 0; i < nbHiddenNodes; i++) {
@@ -322,6 +331,7 @@ public:
     cvector_map_inplace(outputs, Activatorfunc);
   }
 
+  // One step of gradient descent, for the cost 1/2 * sum (target - output)^2
   void train(cvector &inputs, cvector &targets) {
     if (inputs.size() != nbInputs) { std::cerr << "@NeuralNetwork::train, size of input vector doesn't match\n"; }
     if (targets.size() != nbOutputs) { std::cerr << "@NeuralNetwork::train, size of target vector doesn't match\n"; }
@@ -346,27 +356,27 @@ public:
     for (size_t i = 0; i < nbOutputs; i++) {
       for (size_t j = 0; j < nbHiddenNodes; j++) { delta_ho[i][j] = grad_ho[i] * H[j]; }
     }
-    // corrections
-    cmatrix_add_inplace(W_ho, delta_ho);
-    for (size_t i = 0; i < bias_o.size(); i++) { bias_o[i] += grad_ho[i]; }
 
-    // errors in the hidden layer: W_ho^T * output_errors
+    // errors in the hidden layer: W_ho^T * grad_ho (W_ho must not be corrected yet).
+    // The learning rate is already in grad_ho
     cvector hidden_errors(nbHiddenNodes);
     for (size_t i = 0; i < nbHiddenNodes; i++) {
       double sum = 0.0;
-      for (size_t j = 0; j < nbOutputs; j++) { sum += W_ho[j][i] * output_errors[j]; }
+      for (size_t j = 0; j < nbOutputs; j++) { sum += W_ho[j][i] * grad_ho[j]; }
       hidden_errors[i] = sum;
     }
 
     // gradient_ih
     cvector grad_ih(nbHiddenNodes);
-    for (size_t i = 0; i < nbHiddenNodes; i++) { grad_ih[i] = learnRate * hidden_errors[i] * dActivatorfunc(H[i]); }
+    for (size_t i = 0; i < nbHiddenNodes; i++) { grad_ih[i] = hidden_errors[i] * dActivatorfunc(H[i]); }
     // delta_ih
     cmatrix delta_ih = cmatrix_create(nbHiddenNodes, nbInputs);
     for (size_t i = 0; i < nbHiddenNodes; i++) {
       for (size_t j = 0; j < nbInputs; j++) { delta_ih[i][j] = grad_ih[i] * inputs[j]; }
     }
     // corrections
+    cmatrix_add_inplace(W_ho, delta_ho);
+    for (size_t i = 0; i < bias_o.size(); i++) { bias_o[i] += grad_ho[i]; }
     cmatrix_add_inplace(W_ih, delta_ih);
     for (size_t i = 0; i < bias_h.size(); i++) { bias_h[i] += grad_ih[i]; }
   }
@@ -409,6 +419,7 @@ public:
   // save the current Neural Network (may be already trained) into a text file
   void save(const char *filename) {
     std::ofstream file(filename);
+    file << std::setprecision(std::numeric_limits<double>::max_digits10); // so that nothing is lost
     file << activatorId << '\n';
     file << nbInputs << ' ' << nbHiddenNodes << ' ' << nbOutputs << ' ' << learnRate << '\n';
 
@@ -443,15 +454,15 @@ private:
 
     for (int iter = 0; iter < nbIterMax && error > tol; iter++) {
       // Jacobian matrix dy/dx = D_o * W_ho * D_h * W_ih
-      cvector h = cmatrix_mult(W_ih, x);
-      cvector_add_inplace(h, bias_h);
-      cvector H = h;
+      cvector H = cmatrix_mult(W_ih, x);
+      cvector_add_inplace(H, bias_h);
       cvector_map_inplace(H, Activatorfunc);
       cvector o = cmatrix_mult(W_ho, H);
       cvector_add_inplace(o, bias_o);
+      cvector_map_inplace(o, Activatorfunc);
       cmatrix J = cmatrix_create(nbOutputs, nbInputs);
       for (size_t k = 0; k < nbHiddenNodes; k++) {
-        double dh = numDerivative(h[k]);
+        double dh = dActivatorfunc(H[k]);
         if (dh == 0.0) continue;
         for (size_t i = 0; i < nbOutputs; i++) {
           double c = W_ho[i][k] * dh;
@@ -459,7 +470,7 @@ private:
         }
       }
       for (size_t i = 0; i < nbOutputs; i++) {
-        double d = numDerivative(o[i]);
+        double d = dActivatorfunc(o[i]);
         for (size_t j = 0; j < nbInputs; j++) J[i][j] *= d;
       }
 
@@ -505,12 +516,6 @@ private:
     double sum = 0.0;
     for (size_t i = 0; i < v.size(); i++) sum += v[i] * v[i];
     return sqrt(sum);
-  }
-
-  // dActivatorfunc expects a value that is already activated for some functions, but not for the others
-  double numDerivative(double v) const {
-    const double eps = 1e-6;
-    return (Activatorfunc(v + eps) - Activatorfunc(v - eps)) / (2.0 * eps);
   }
 
   // Cholesky method, for a symmetric positive definite matrix

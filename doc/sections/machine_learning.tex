@@ -22,7 +22,9 @@ class NeuralNetwork {
 With the sigmoid, the outputs are between 0 and 1: scale your data.
 The initial weights are drawn with \texttt{rand}: call \texttt{srand} for other values.
 
-\beware{Prefer the sigmoid. The derivative of the hyperbolic tangent is not applied to the right quantity in this version (see appendix~\ref{chap:limits}).}
+\code{train} does one step of gradient descent for the cost $\frac{1}{2}\sum(\mathrm{target}-\mathrm{output})^2$.
+
+\beware{The derivatives \code{dsigmoid}, \code{dTanh}, \code{dBinary}, \code{dReLU} are functions of the \emph{activated} value: the derivative of \code{Tanh} at $x$ is \code{dTanh(Tanh(x))}.}
 
 \texttt{backQuery} is the inverse of \texttt{query}. There are often many solutions: if \texttt{inputs} already has the right size, the search starts from it; otherwise, from zeros. The returned value is the distance between the wanted outputs and the ones that are obtained. Check that it is small, because some outputs can not be reached (1.5 with a sigmoid, for example).
 
@@ -57,9 +59,16 @@ class Neuron {                                 // settings shared by all the net
 };
 \end{api}
 
-The names of the activation functions are \texttt{"ReLU"}, \texttt{"LReLU"}, \texttt{"ELU"}, \texttt{"tanh"}, \texttt{"sigmoid"}, \texttt{"softmax"} (for the output layer, which has to be given: \code{nn.getLastLayer()}) and \texttt{"none"} (identity, for a regression). By default, all the layers use a hyperbolic tangent.
+The names of the activation functions are \texttt{"ReLU"}, \texttt{"LReLU"}, \texttt{"ELU"}, \texttt{"tanh"}, \texttt{"sigmoid"}, \texttt{"softmax"} (for the output layer only) and \texttt{"none"} (identity, for a regression). By default, the hidden layers use a hyperbolic tangent, and the output layer is linear. The parameter of \texttt{"ELU"} is 1 by default.
+
+The cost that is minimized is $\frac{1}{2}\sum(\mathrm{target}-\mathrm{output})^2$. With \texttt{"softmax"}, it is the cross-entropy $-\sum\mathrm{target}\,\log(\mathrm{output})$, and the sum of the targets has to be 1.
+
 Choose the weights initialization before the network is created.
 
-\beware{The default hyperbolic tangent and \texttt{"ReLU"}, \texttt{"LReLU"}, \texttt{"none"} are fine. The derivatives of \texttt{"tanh"}, \texttt{"sigmoid"} and \texttt{"ELU"} chosen by their names are not applied to the right quantity (see appendix~\ref{chap:limits}).}
+\beware{If you give your own functions, the derivative receives the \emph{activated} value $y=f(x)$, not $x$. For a hyperbolic tangent, it is $1-y^2$.}
 
 \example{dann}
+
+A longer tutorial is in \texttt{examples/DANN\_tutorial}: a network learns by itself, by trial and error, to swing up a pole on a cart and to keep it in balance. The result is shown as an animation, \texttt{viewer.html}.
+
+In \texttt{examples/DANN\_contact}, a network learns to find the contact between two convex shapes, and it is used in a small DEM simulation of a rotating drum.

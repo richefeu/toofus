@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A network that learns to balance a pole</title>
+<style>
+:root { color-scheme: light; --page:#f9f9f9; --surface:#fff; --ink:#191919; --ink2:#666; --grid:#e7e7e7; --axis:#c2c2c2;
+  --blue:#257de0; --orange:#f47230; }
+@media (prefers-color-scheme: dark) { :root { color-scheme: dark; --page:#0b0b0b; --surface:#191919; --ink:#efefef;
+  --ink2:#9c9c9c; --grid:#303030; --axis:#474747; --blue:#338ced; --orange:#e76624; } }
+* { box-sizing: border-box; }
+body { margin:0; padding:24px 16px; background:var(--page); color:var(--ink); font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { max-width:980px; margin:auto; display:grid; gap:16px; grid-template-columns:repeat(2,minmax(0,1fr)); }
+header, .wide { grid-column:1/-1; }
+h1 { font-size:24px; margin:0 0 4px; } h2 { font-size:16px; margin:0; }
+p { margin:0; color:var(--ink2); }
+section { background:var(--surface); border:1px solid var(--grid); border-radius:8px; padding:16px; min-width:0; }
+canvas { display:block; width:100%; margin-top:8px; }
+.bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+button { font:inherit; color:var(--ink); background:none; border:1px solid var(--axis); border-radius:6px; padding:4px 12px; cursor:pointer; }
+button[aria-pressed=true] { border-color:var(--blue); box-shadow:inset 0 0 0 1px var(--blue); font-weight:600; }
+input[type=range] { flex:1; min-width:120px; accent-color:var(--blue); }
+#time { font-variant-numeric:tabular-nums; color:var(--ink2); min-width:4em; text-align:right; }
+#comment { margin:12px 0 0; }
+.plot { position:relative; }
+.tip { position:absolute; pointer-events:none; background:var(--surface); color:var(--ink); border:1px solid var(--axis); border-radius:6px; padding:4px 8px; font-size:13px; white-space:nowrap; display:none; }
+.ramp { display:flex; align-items:center; gap:8px; font-size:13px; color:var(--ink2); margin-top:8px; }
+.ramp i { width:120px; height:10px; border-radius:3px; }
+details { margin-top:8px; color:var(--ink2); } table { border-collapse:collapse; font-variant-numeric:tabular-nums; } td,th { padding:2px 12px 2px 0; text-align:right; }
+@media (max-width:720px) { section { grid-column:1/-1; } }
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>A network that learns to balance a pole</h1>
+  <p>It only pushes the cart left or right, and gets a reward when the pole is high. Nobody told it how to do it.</p>
+</header>
+<section class="wide">
+  <div class="bar" id="films"></div>
+  <p id="comment"></p>
+  <canvas id="scene" role="img" aria-label="Animation of the cart and the pole"></canvas>
+  <div class="bar"><button id="play">Pause</button><input type="range" id="slider" min="0" value="0" aria-label="Time"><span id="time"></span></div>
+</section>
+<section>
+  <h2>Progress</h2>
+  <p>Time spent upright during the exams (%), as a function of the number of attempts</p>
+  <div class="plot"><canvas id="curve" role="img" aria-label="Learning curve, also given in the table below"></canvas><div class="tip"></div></div>
+  <details><summary>Table</summary><table id="table"><tr><th>Attempts</th><th>Upright (%)</th></tr></table></details>
+</section>
+<section>
+  <h2>What the network thinks</h2>
+  <p>Future reward it expects, for each angle and angular velocity. The line is the last 2 seconds of the film.</p>
+  <div class="plot"><canvas id="map" role="img" aria-label="Map of the expected reward"></canvas><div class="tip"></div></div>
+  <div class="ramp"><span>low</span><i id="ramp"></i><span>high</span></div>
+</section>
+</main>
+<script src="data.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+if (typeof DATA === "undefined") {
+  $("comment").textContent = "data.js is missing: run 'make run2' first.";
+  throw new Error("no data");
+}
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const FONT = "12px system-ui, sans-serif";
+// Returns a context in CSS pixels, whatever the resolution of the screen
+function prepare(canvas, height) {
+  const w = canvas.clientWidth, r = devicePixelRatio || 1;
+  if (canvas.width !== Math.round(w * r) || canvas.height !== Math.round(height * r)) {
+    canvas.width = Math.round(w * r); canvas.height = Math.round(height * r); canvas.style.height = height + "px";
+  }
+  const c = canvas.getContext("2d");
+  c.setTransform(r, 0, 0, r, 0, 0); c.clearRect(0, 0, w, height); c.font = FONT;
+  return [c, w, height];
+}
+const wrap = a => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
+
+let film = DATA.films.length - 3, t = 0, playing = !matchMedia("(prefers-reduced-motion: reduce)").matches, last = 0;
+const frames = () => DATA.films[film].frames;
+const duration = () => (frames().length - 1) * DATA.dt;
+
+function state(time) { // interpolation between two decisions
+  const F = frames(), k = Math.min(F.length - 1, Math.floor(time / DATA.dt)), a = F[k], b = F[Math.min(k + 1, F.length - 1)];
+  const u = Math.min(1, time / DATA.dt - k), m = i => a[i] + u * (b[i] - a[i]);
+  return { k, x: m(0), theta: m(1), omega: m(2), force: a[3] };
+}
+
+function drawScene() {
+  const [c, w, h] = prepare($("scene"), 300);
+  const L = DATA.films[film].length, scale = Math.min(w / (2 * DATA.rail + 1), 105), y0 = h / 2 + 8, s = state(t);
+  const X = x => w / 2 + x * scale, tip = (x, a) => [X(x + L * Math.sin(a)), y0 - scale * L * Math.cos(a)];
+  c.lineCap = "round";
+  c.strokeStyle = css("--axis"); c.lineWidth = 2;
+  c.beginPath(); c.moveTo(X(-DATA.rail), y0); c.lineTo(X(DATA.rail), y0);
+  for (const e of [-1, 1]) { c.moveTo(X(e * DATA.rail), y0 - 10); c.lineTo(X(e * DATA.rail), y0 + 10); }
+  c.stroke();
+  c.strokeStyle = css("--blue"); // trail of the tip
+  for (let i = 0; i < 25; i++) {
+    const t1 = t - i * 0.03, t2 = t1 - 0.03; if (t2 < 0) break;
+    const a = state(t1), b = state(t2);
+    c.globalAlpha = 0.5 * (1 - i / 25); c.beginPath(); c.moveTo(...tip(a.x, a.theta)); c.lineTo(...tip(b.x, b.theta)); c.stroke();
+  }
+  c.globalAlpha = 1;
+  c.fillStyle = css("--ink2"); c.beginPath(); c.roundRect(X(s.x) - 28, y0 - 12, 56, 24, 4); c.fill();
+  c.strokeStyle = css("--blue"); c.lineWidth = 8;
+  c.beginPath(); c.moveTo(X(s.x), y0); c.lineTo(...tip(s.x, s.theta)); c.stroke();
+  c.fillStyle = css("--surface"); c.beginPath(); c.arc(X(s.x), y0, 3, 0, 7); c.fill();
+  if (s.force) { // what the network is doing
+    const d = Math.sign(s.force), x = X(s.x) + d * 34;
+    c.strokeStyle = css("--ink"); c.lineWidth = 2;
+    c.beginPath(); c.moveTo(x, y0); c.lineTo(x + d * 26, y0); c.moveTo(x + d * 19, y0 - 6); c.lineTo(x + d * 26, y0); c.lineTo(x + d * 19, y0 + 6); c.stroke();
+  }
+  const F = frames(); // somebody hits the pole: shown during 0.6 s
+  for (let k = Math.max(0, s.k - 15); k <= s.k; k++) if (F[k][4]) {
+    const [x, y] = tip(s.x, s.theta); c.strokeStyle = css("--orange"); c.lineWidth = 3;
+    c.beginPath(); c.arc(x, y, 10 + (s.k - k), 0, 7); c.stroke();
+    c.fillStyle = css("--ink"); c.textAlign = "center"; c.fillText("hit!", x, y - 30);
+  }
+  if (F.length < 290 && t >= duration() - 0.01) {
+    c.fillStyle = css("--ink"); c.textAlign = "center"; c.fillText("Out of the rail: the attempt is over", w / 2, 16);
+  }
+  $("time").textContent = t.toFixed(1) + " s"; $("slider").value = t;
+}
+
+const PAD = { l: 36, r: 12, t: 8, b: 34 };
+function drawCurve(hover) {
+  const [c, w, h] = prepare($("curve"), 260), C = DATA.curve, xm = C[C.length - 1][0];
+  const X = v => PAD.l + v / xm * (w - PAD.l - PAD.r), Y = v => h - PAD.b - v / 100 * (h - PAD.t - PAD.b);
+  c.lineWidth = 1; c.fillStyle = css("--ink2");
+  for (const v of [0, 25, 50, 75, 100]) {
+    c.strokeStyle = css(v ? "--grid" : "--axis"); c.beginPath(); c.moveTo(PAD.l, Y(v)); c.lineTo(w - PAD.r, Y(v)); c.stroke();
+    c.textAlign = "right"; c.fillText(v, PAD.l - 6, Y(v) + 4);
+  }
+  for (const f of [0, 1 / 3, 2 / 3, 1]) { c.textAlign = f === 1 ? "right" : "center"; c.fillText(Math.round(f * xm), X(f * xm), h - PAD.b + 16); }
+  c.strokeStyle = css("--blue"); c.lineWidth = 2; c.lineJoin = "round";
+  c.beginPath(); C.forEach((p, i) => i ? c.lineTo(X(p[0]), Y(p[1])) : c.moveTo(X(p[0]), Y(p[1]))); c.stroke();
+  if (hover !== undefined) {
+    const p = C[hover]; c.strokeStyle = css("--axis"); c.lineWidth = 1; c.beginPath(); c.moveTo(X(p[0]), PAD.t); c.lineTo(X(p[0]), h - PAD.b); c.stroke();
+    c.fillStyle = css("--blue"); c.beginPath(); c.arc(X(p[0]), Y(p[1]), 4, 0, 7); c.fill();
+  }
+}
+
+// One hue, from the closest to the background to the furthest
+const RAMP = ["#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac", "#0e3d7e"].map(s => [1, 3, 5].map(i => parseInt(s.substr(i, 2), 16)));
+const dark = () => matchMedia("(prefers-color-scheme: dark)").matches;
+function color(u) {
+  if (dark()) u = 1 - u;
+  const p = Math.max(0, Math.min(1, u)) * (RAMP.length - 1), i = Math.min(RAMP.length - 2, Math.floor(p));
+  return RAMP[i].map((v, k) => Math.round(v + (p - i) * (RAMP[i + 1][k] - v)));
+}
+const M = DATA.map, lo = Math.min(...M.values), hi = Math.max(...M.values), tile = document.createElement("canvas");
+function paintTile() {
+  tile.width = tile.height = M.n;
+  const c = tile.getContext("2d"), im = c.createImageData(M.n, M.n);
+  for (let i = 0; i < M.n; i++) for (let j = 0; j < M.n; j++)
+    im.data.set([...color((M.values[i * M.n + j] - lo) / (hi - lo)), 255], 4 * ((M.n - 1 - i) * M.n + j));
+  c.putImageData(im, 0, 0);
+  $("ramp").style.background = "linear-gradient(90deg," + [0, .25, .5, .75, 1].map(u => `rgb(${color(u)})`) + ")";
+}
+function drawMap() {
+  const [c, w, h] = prepare($("map"), 260), W = w - PAD.l - PAD.r, H = h - PAD.t - PAD.b;
+  const X = a => PAD.l + (a / Math.PI + 1) / 2 * W, Y = o => PAD.t + (1 - o / M.wmax) / 2 * H;
+  c.drawImage(tile, PAD.l, PAD.t, W, H);
+  c.fillStyle = css("--ink2"); c.textAlign = "right";
+  for (const v of [-10, 0, 10]) c.fillText(v, PAD.l - 6, Math.max(PAD.t + 9, Y(v) + 4));
+  c.fillText("rad/s", PAD.l - 6, Y(5) + 4);
+  c.textAlign = "left"; c.fillText("hanging", X(-Math.PI), h - PAD.b + 16);
+  c.textAlign = "center"; c.fillText("upright", X(0), h - PAD.b + 16);
+  c.textAlign = "right"; c.fillText("hanging", X(Math.PI), h - PAD.b + 16);
+  c.save(); c.beginPath(); c.rect(PAD.l, PAD.t, W, H); c.clip();
+  for (const [style, width] of [[css("--surface"), 5], [css("--orange"), 2]]) {
+    c.strokeStyle = style; c.lineWidth = width; c.beginPath();
+    for (let i = 0, px = null; i <= 50; i++) {
+      const u = t - i * 0.04; if (u < 0) break;
+      const s = state(u), x = X(wrap(s.theta)), y = Y(s.omega);
+      px !== null && Math.abs(x - px) < W / 2 ? c.lineTo(x, y) : c.moveTo(x, y); px = x;
+    }
+    c.stroke();
+  }
+  const s = state(t); c.fillStyle = css("--orange"); c.strokeStyle = css("--surface"); c.lineWidth = 2;
+  c.beginPath(); c.arc(X(wrap(s.theta)), Y(s.omega), 6, 0, 7); c.fill(); c.stroke(); c.restore();
+}
+
+function hoverOn(canvas, onMove, onLeave) {
+  const tip = canvas.nextElementSibling;
+  canvas.addEventListener("pointermove", e => {
+    const b = canvas.getBoundingClientRect(), text = onMove(e.clientX - b.left, e.clientY - b.top, b.width, b.height);
+    tip.style.display = text ? "block" : "none"; tip.textContent = text || "";
+    const x = e.clientX - b.left; tip.style.left = (x > b.width / 2 ? x - tip.offsetWidth - 12 : x + 12) + "px"; tip.style.top = (e.clientY - b.top) + "px";
+  });
+  canvas.addEventListener("pointerleave", () => { tip.style.display = "none"; onLeave && onLeave(); });
+}
+hoverOn($("curve"), (x, y, w) => {
+  const C = DATA.curve, v = (x - PAD.l) / (w - PAD.l - PAD.r) * C[C.length - 1][0];
+  let k = 0; C.forEach((p, i) => { if (Math.abs(p[0] - v) < Math.abs(C[k][0] - v)) k = i; });
+  drawCurve(k); return `${C[k][0]} attempts: ${C[k][1].toFixed(1)} %`;
+}, () => drawCurve());
+hoverOn($("map"), (x, y, w, h) => {
+  const u = (x - PAD.l) / (w - PAD.l - PAD.r), v = 1 - (y - PAD.t) / (h - PAD.t - PAD.b);
+  if (u < 0 || u > 1 || v < 0 || v > 1) return "";
+  const j = Math.round(u * (M.n - 1)), i = Math.round(v * (M.n - 1));
+  return `${Math.round(360 * j / (M.n - 1) - 180)}°, ${(M.wmax * (2 * i / (M.n - 1) - 1)).toFixed(1)} rad/s: ${M.values[i * M.n + j].toFixed(2)}`;
+});
+
+function choose(i) {
+  film = i; t = 0; $("comment").textContent = DATA.films[i].comment; $("slider").max = duration(); $("slider").step = 0.01;
+  [...$("films").children].forEach((b, k) => b.setAttribute("aria-pressed", k === i)); drawScene(); drawMap();
+}
+DATA.films.forEach((f, i) => { const b = document.createElement("button"); b.textContent = f.title; b.onclick = () => choose(i); $("films").append(b); });
+DATA.curve.forEach(p => { const r = $("table").insertRow(); r.insertCell().textContent = p[0]; r.insertCell().textContent = p[1].toFixed(1); });
+const label = () => $("play").textContent = playing ? "Pause" : "Play";
+$("play").onclick = () => { playing = !playing; if (playing && t >= duration()) t = 0; label(); };
+$("slider").oninput = e => { t = +e.target.value; playing = false; label(); drawScene(); drawMap(); };
+const redraw = () => { paintTile(); drawScene(); drawCurve(); drawMap(); };
+addEventListener("resize", redraw); matchMedia("(prefers-color-scheme: dark)").addEventListener("change", redraw);
+function loop(now) {
+  if (playing) {
+    t += Math.min(0.1, (now - last) / 1000);
+    if (t > duration() + 1.5) t = 0; // a short pause before the film starts again
+    const shown = t; t = Math.min(t, duration()); drawScene(); drawMap(); t = shown;
+  }
+  last = now; requestAnimationFrame(loop);
+}
+const m = /t=([\d.]+)&film=(\d)/.exec(location.hash); // for example viewer.html#t=2.5&film=4
+label(); choose(m ? +m[2] : film); if (m) { t = +m[1]; playing = false; label(); } redraw(); requestAnimationFrame(loop);
+</script>
+</body>
+</html>

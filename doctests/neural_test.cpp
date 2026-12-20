@@ -31,11 +31,76 @@ TEST_CASE("NeuralNetwork::activators") {
     CHECK(invIdentity(identity(v)) == v);
     const double h = 1e-6;
     CHECK(dsigmoid(sigmoid(v)) == doctest::Approx((sigmoid(v + h) - sigmoid(v - h)) / (2 * h)));
-    CHECK(dBinary(v) == doctest::Approx((binary(v + h) - binary(v - h)) / (2 * h)));
-    CHECK(dReLU(v) == doctest::Approx((reLU(v + h) - reLU(v - h)) / (2 * h)));
+    CHECK(dTanh(Tanh(v)) == doctest::Approx((Tanh(v + h) - Tanh(v - h)) / (2 * h)));
+    CHECK(dBinary(binary(v)) == doctest::Approx((binary(v + h) - binary(v - h)) / (2 * h)));
+    CHECK(dReLU(reLU(v)) == doctest::Approx((reLU(v + h) - reLU(v - h)) / (2 * h)));
   }
+  // in the flat parts
+  CHECK(dBinary(binary(-3.0)) == 0.0);
+  CHECK(dBinary(binary(3.0)) == 0.0);
+  CHECK(dReLU(reLU(-3.0)) == 0.0);
   CHECK(binary(-3.0) == 0.0);
   CHECK(binary(3.0) == 1.0);
+}
+
+// The corrections of the weights have to be -learnRate * dE/dw, with E = 1/2 sum (target - output)^2
+TEST_CASE("NeuralNetwork::train follows the gradient") {
+  for (int id :
+       {SIGMOID_ACTIVATOR_ID, TANH_ACTIVATOR_ID, BINARY_STEP_ACTIVATOR_ID, IDENTITY_ACTIVATOR_ID, RELU_ACTIVATOR_ID}) {
+    CAPTURE(id);
+    srand(4);
+    NeuralNetwork nn(3, 6, 2, 1.0, id);
+    cvector in = {0.9, -1.4, 0.7}, target = {0.2, 0.6};
+    auto energy = [&](NeuralNetwork &net) {
+      cvector out(2);
+      net.query(in, out);
+      return 0.5 * ((target[0] - out[0]) * (target[0] - out[0]) + (target[1] - out[1]) * (target[1] - out[1]));
+    };
+    auto parameters = [](NeuralNetwork &net) {
+      std::vector<double *> p;
+      for (auto &row : net.W_ih)
+        for (auto &w : row) p.push_back(&w);
+      for (auto &row : net.W_ho)
+        for (auto &w : row) p.push_back(&w);
+      for (auto &b : net.bias_h) p.push_back(&b);
+      for (auto &b : net.bias_o) p.push_back(&b);
+      return p;
+    };
+    NeuralNetwork trained = nn, moved = nn;
+    trained.train(in, target);
+    auto p0 = parameters(nn), p1 = parameters(trained), pm = parameters(moved);
+    double worst = 0.0, biggest = 0.0;
+    const double h = 1e-5;
+    for (size_t k = 0; k < p0.size(); k++) {
+      *pm[k]    = *p0[k] + h;
+      double ep = energy(moved);
+      *pm[k]    = *p0[k] - h;
+      double em = energy(moved);
+      *pm[k]    = *p0[k];
+      double g  = (ep - em) / (2.0 * h);
+      worst     = std::max(worst, std::fabs((*p1[k] - *p0[k]) + g));
+      biggest   = std::max(biggest, std::fabs(g));
+    }
+    CHECK(biggest > 1e-3);
+    CHECK(worst < 1e-7);
+  }
+}
+
+TEST_CASE("NeuralNetwork::initial weights") {
+  srand(1);
+  NeuralNetwork a(4, 4, 4, 0.1), b(4, 4, 4, 0.1);
+  srand(1);
+  NeuralNetwork c(4, 4, 4, 0.1);
+  CHECK(a.W_ih != a.W_ho); // they were the same numbers
+  CHECK(a.W_ih[0] != a.bias_h);
+  CHECK(a.W_ih != b.W_ih);
+  CHECK(a.W_ih == c.W_ih); // srand makes it reproducible
+}
+
+TEST_CASE("NeuralNetwork::file that can't be read") {
+  NeuralNetwork nn("this_file_does_not_exist.txt");
+  CHECK(nn.nbInputs == 0);
+  CHECK(nn.W_ih.empty());
 }
 
 TEST_CASE("NeuralNetwork::save and load") {
@@ -50,7 +115,7 @@ TEST_CASE("NeuralNetwork::save and load") {
     CHECK(loaded.activatorId == id);
     nn.query(in, out);
     loaded.query(in, out2);
-    for (int i = 0; i < 2; i++) CHECK(out2[i] == doctest::Approx(out[i]).epsilon(1e-4));
+    for (int i = 0; i < 2; i++) CHECK(out2[i] == out[i]); // all the digits are saved
   }
   std::remove(name);
 }
@@ -131,6 +196,123 @@ TEST_CASE("Neuron::activation functions") {
   }
   // default values
   DANN::setBias(1.0);
-  Neuron::setOutputLayerActivationFunctionParameter(0.0);
+  Neuron::setOutputLayerActivationFunctionParameter(1.0);
   Neuron::setActivation("none", OUTPUT_LAYER);
+}
+
+// Same network as DANN, written naively. It is trained with a gradient that is computed by finite differences
+struct NaiveNetwork {
+  typedef std::function<double(double)> func;
+  std::vector<unsigned> topology;
+  std::vector<double> w;
+  func hidden, output;
+  bool softmax{false};
+
+  // The weights are drawn in the same order as in DANN
+  NaiveNetwork(const std::vector<unsigned> &t, func h, func o) : topology(t), hidden(h), output(o) {
+    for (size_t l = 0; l + 1 < t.size(); l++)
+      for (unsigned n = 0; n < (t[l] + 1) * t[l + 1]; n++) w.push_back(2.0 * (rand() / double(RAND_MAX) - 0.5));
+  }
+  std::vector<double> run(const std::vector<double> &in) const {
+    std::vector<double> x = in;
+    size_t first          = 0;
+    for (size_t l = 0; l + 1 < topology.size(); l++) {
+      x.push_back(1.0); // bias
+      const unsigned nout = topology[l + 1];
+      std::vector<double> y(nout, 0.0);
+      for (size_t i = 0; i < x.size(); i++)
+        for (unsigned j = 0; j < nout; j++) y[j] += x[i] * w[first + i * nout + j];
+      first += x.size() * nout;
+      for (double &v : y) v = (l + 2 == topology.size()) ? output(v) : hidden(v);
+      x = y;
+    }
+    if (softmax) {
+      double sum = 0.0;
+      for (double &v : x) sum += (v = std::exp(v));
+      for (double &v : x) v /= sum;
+    }
+    return x;
+  }
+  double cost(const std::vector<double> &in, const std::vector<double> &target) const {
+    std::vector<double> y = run(in);
+    double E              = 0.0;
+    for (size_t i = 0; i < y.size(); i++)
+      E += softmax ? -target[i] * std::log(y[i]) : 0.5 * (target[i] - y[i]) * (target[i] - y[i]);
+    return E;
+  }
+  void train(const std::vector<double> &in, const std::vector<double> &target, double eta) {
+    std::vector<double> g(w.size());
+    const double h = 1e-5;
+    for (size_t k = 0; k < w.size(); k++) {
+      const double w0 = w[k];
+      w[k]            = w0 + h;
+      g[k]            = cost(in, target);
+      w[k]            = w0 - h;
+      g[k]            = (g[k] - cost(in, target)) / (2.0 * h);
+      w[k]            = w0;
+    }
+    for (size_t k = 0; k < w.size(); k++) w[k] -= eta * g[k];
+  }
+};
+
+TEST_CASE("DANN::backProp follows the gradient") {
+  struct {
+    const char *name;
+    std::function<double(double)> func;
+  } cases[] = {{"none", [](double x) { return x; }},
+               {"ReLU", [](double x) { return x < 0.0 ? 0.0 : x; }},
+               {"LReLU", [](double x) { return x < 0.0 ? 0.1 * x : x; }},
+               {"ELU", [](double x) { return x < 0.0 ? 0.7 * (std::exp(x) - 1.0) : x; }},
+               {"tanh", [](double x) { return std::tanh(x); }},
+               {"sigmoid", [](double x) { return 1.0 / (1.0 + std::exp(-x)); }},
+               {"softmax", [](double x) { return x; }}};
+  const std::vector<unsigned> topology = {2, 5, 4, 3};
+  const std::vector<double> in = {0.8, -0.6}, target = {0.2, 0.7, 0.1};
+  Neuron::setWeightinitialization("unif[-1..1]");
+  Neuron::setLearningRate(0.1);
+  Neuron::setMomentum(0.0);
+  Neuron::setHiddenLayerActivationFunctionParameter(0.7);
+  Neuron::setOutputLayerActivationFunctionParameter(0.7);
+  for (auto &c : cases) {
+    CAPTURE(c.name);
+    const bool softmax = std::string(c.name) == "softmax";
+    for (unsigned seed = 1; seed <= 5; seed++) {
+      CAPTURE(seed);
+      srand(seed);
+      DANN net(topology);
+      srand(seed);
+      NaiveNetwork ref(topology, softmax ? cases[4].func : c.func, c.func);
+      ref.softmax = softmax;
+      Neuron::setActivation(softmax ? "tanh" : c.name, HIDDEN_LAYERS);
+      Neuron::setActivation(c.name, OUTPUT_LAYER, net.getLastLayer());
+      std::vector<double> y;
+      for (int step = 0; step < 5; step++) {
+        net.feedForward(in);
+        net.getResults(y);
+        std::vector<double> yref = ref.run(in);
+        for (int i = 0; i < 3; i++) CHECK(std::fabs(y[i] - yref[i]) < 1e-6);
+        net.backProp(target);
+        ref.train(in, target, 0.1);
+      }
+    }
+  }
+  // default values
+  Neuron::setActivation("tanh", HIDDEN_LAYERS);
+  Neuron::setActivation("none", OUTPUT_LAYER);
+  Neuron::setHiddenLayerActivationFunctionParameter(1.0);
+  Neuron::setOutputLayerActivationFunctionParameter(1.0);
+  Neuron::setMomentum(0.5);
+  Neuron::setWeightinitialization("unif[0..1]");
+}
+
+TEST_CASE("Neuron::an unknown activation function changes nothing") {
+  DANN net({1, 2, 1});
+  std::vector<double> before, after;
+  net.feedForward({0.3});
+  net.getResults(before);
+  Neuron::setActivation("Tanh");
+  Neuron::setActivation("softmax", HIDDEN_LAYERS); // only for the output layer
+  net.feedForward({0.3});
+  net.getResults(after);
+  CHECK(before == after);
 }
