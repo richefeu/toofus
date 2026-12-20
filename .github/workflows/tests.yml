@@ -25,7 +25,7 @@ jobs:
       run:
         working-directory: doctests
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Compiler
         run: ${{ matrix.cxx }} --version
       - name: Build
