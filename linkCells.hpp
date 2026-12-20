@@ -25,9 +25,17 @@
 
 /// Remark: the cells are periodically connected BY DEFAULT (options = 0), and this is the same as PERIODIC_LINKCELLS.
 /// Until December 2026, PERIODIC_LINKCELLS was actually removing the periodicity.
+///
+/// With HALF_CONNECTED_LINKCELLS, two neighboring cells are connected in one direction only: each pair of cells is seen
+/// once, and the search is faster (up to 2 times if the test on the bodies is cheap). It changes the way to loop:
+///   - the bodies i and j of two different cells are in any order, so a test like 'if (j <= i) continue;' MISSES SOME
+///     PAIRS. It must be used only when the cell is compared with itself. forEachCandidatePair does it for you;
+///   - in a parallel loop over the cells, a body can be reached from several cells, whatever its number. So, writing
+///     in some data of the body i needs a protection (it doesn't with the fully connected cells and i < j).
+/// This option can be combined with the other ones.
 enum linkCellOptions {
   PERIODIC_LINKCELLS       = 1,      ///< Cells on a side are connected to the cells on the opposite side (default)
-  HALF_CONNECTED_LINKCELLS = 1 << 1, ///< NOT IMPLEMENTED (ignored)
+  HALF_CONNECTED_LINKCELLS = 1 << 1, ///< Each pair of neighboring cells is connected once (see above)
   NON_PERIODIC_LINKCELLS   = 1 << 2, ///< Cells are only connected to their actual neighbors
 };
 
@@ -35,7 +43,8 @@ enum linkCellOptions {
 class AABB_Cell {
 public:
   std::vector<size_t> bodies;      ///< Holded bodies identifiers
-  std::vector<AABB_Cell *> pcells; ///< Surroundind cells (+ current cell), each one is referenced only once
+  std::vector<AABB_Cell *> pcells; ///< Surrounding cells (+ current cell), each one is referenced only once.
+                                   ///< Only a half of them with HALF_CONNECTED_LINKCELLS
 };
 
 class linkCells {
@@ -134,7 +143,42 @@ public:
     }
   }
 
+  /// Call callback(i, j) once for each pair of bodies that may be close to each other, with any options.
+  /// The pairs that involve oversized bodies are included. i and j are in any order.
+  template <class Callback> void forEachCandidatePair(Callback &&callback) const {
+    const bool half = usedOptions & HALF_CONNECTED_LINKCELLS;
+    for (const auto &plane : cells) {
+      for (const auto &line : plane) {
+        for (const AABB_Cell &cell : line) {
+          if (cell.bodies.empty()) continue;
+          for (const AABB_Cell *other : cell.pcells) {
+            if (other == &cell) {
+              pairsInside(cell, callback);
+            } else if (half || other == &oversized_bodies) {
+              for (size_t i : cell.bodies) {
+                for (size_t j : other->bodies) { callback(i, j); }
+              }
+            } else {
+              for (size_t i : cell.bodies) {
+                for (size_t j : other->bodies) {
+                  if (i < j) callback(i, j);
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    pairsInside(oversized_bodies, callback);
+  }
+
 private:
+  template <class Callback> static void pairsInside(const AABB_Cell &cell, Callback &callback) {
+    for (size_t a = 0; a < cell.bodies.size(); ++a) {
+      for (size_t b = a + 1; b < cell.bodies.size(); ++b) { callback(cell.bodies[a], cell.bodies[b]); }
+    }
+  }
+
   static unsigned int numberOfCells(double length, double minSize) {
     if (!(minSize > 0.0)) return 1;
     double n = floor(length / minSize);
@@ -154,9 +198,16 @@ private:
     return nb;
   }
 
+  static bool isBefore(size_t ax, size_t ay, size_t az, size_t bx, size_t by, size_t bz) {
+    if (ax != bx) return ax < bx;
+    if (ay != by) return ay < by;
+    return az < bz;
+  }
+
   // Set the pointers to the surrounding cells
   void link() {
     const bool periodic = !(usedOptions & NON_PERIODIC_LINKCELLS);
+    const bool half     = usedOptions & HALF_CONNECTED_LINKCELLS;
     size_t xxx[3], yyy[3], zzz[3];
     for (size_t ix = 0; ix < cells.size(); ++ix) {
       int nx = around(ix, cells.size(), periodic, xxx);
@@ -167,10 +218,14 @@ private:
 
           std::vector<AABB_Cell *> &pcells = cells[ix][iy][iz].pcells;
           pcells.clear();
-          pcells.reserve((size_t)(nx * ny * nz) + 1);
+          pcells.reserve((size_t)(half ? (nx * ny * nz + 1) / 2 : nx * ny * nz) + 1);
           for (int i = 0; i < nx; ++i) {
             for (int j = 0; j < ny; ++j) {
-              for (int k = 0; k < nz; ++k) { pcells.push_back(&cells[xxx[i]][yyy[j]][zzz[k]]); }
+              for (int k = 0; k < nz; ++k) {
+                // The neighborhood is symmetric, so keeping the cells that are after this one connects each pair once
+                if (half && isBefore(xxx[i], yyy[j], zzz[k], ix, iy, iz)) continue;
+                pcells.push_back(&cells[xxx[i]][yyy[j]][zzz[k]]);
+              }
             }
           }
           pcells.push_back(&oversized_bodies); // any cell 'see' the oversized_bodies

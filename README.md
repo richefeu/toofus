@@ -15,7 +15,7 @@ I know this approach isn’t standard practice in software engineering, but that
 
 Naming conventions are not always consistent. `toofus` has evolved over time, and I prefer to keep **working, proven code** as it is rather than break compatibility for the sake of style.
 
-Finally, `toofus` also includes copies of several header-only libraries I like to use (e.g. [`tclap`](https://tclap.github.io/tclap/), [`nlohmann/json`](https://github.com/nlohmann/json), [`fmt`](https://fmt.dev/)). This helps me **develop quickly** without dependency management; `toofus` simply provides a convenient gateway to stable, ready-to-use versions.
+Finally, `toofus` also includes copies of several header-only libraries I like to use (e.g. [`tclap`](https://tclap.sourceforge.net/), [`nlohmann/json`](https://github.com/nlohmann/json), [`fmt`](https://fmt.dev/)). This helps me **develop quickly** without dependency management; `toofus` simply provides a convenient gateway to stable, ready-to-use versions.
 
 
 # Setting up
@@ -137,7 +137,7 @@ if so, where it lives.
 
 | Library | URL | Purpose | Bundled copy |
 | --- | --- | --- | --- |
-| tclap | <https://tclap.github.io/tclap/> | Command-line argument parsing | `toofus-gate/tclap` |
+| tclap | <https://tclap.sourceforge.net/> | Command-line argument parsing | `toofus-gate/tclap` |
 | nlohmann/json | <https://github.com/nlohmann/json> | JSON parsing and serialization | `toofus-gate/nlohmann` |
 | fmt | <https://fmt.dev/> | Modern string formatting | `toofus-gate/fmt` |
 | toml++ | <https://marzer.github.io/tomlplusplus/> | TOML parsing | `toofus-gate/toml++` |

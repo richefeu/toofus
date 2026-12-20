@@ -2,6 +2,7 @@
 #include "linkCells.hpp"
 #include "linkCells2D.hpp"
 
+#include <algorithm>
 #include <random>
 #include <set>
 #include <utility>
@@ -97,6 +98,65 @@ TEST_CASE("linkCells::a copy doesn't refer to the original") {
     std::multiset<size_t> seen;
     for (AABB_Cell *c : lc->cells[2][2][2].pcells) seen.insert(c->bodies.begin(), c->bodies.end());
     CHECK(seen == std::multiset<size_t>({7, 9}));
+  }
+}
+
+// All the options, with bodies of any size and some of them out of the box
+TEST_CASE("linkCells::forEachCandidatePair") {
+  typedef std::pair<size_t, size_t> ij;
+  std::mt19937 gen(5);
+  for (int options : {0, (int)NON_PERIODIC_LINKCELLS, (int)HALF_CONNECTED_LINKCELLS,
+                      HALF_CONNECTED_LINKCELLS | PERIODIC_LINKCELLS, HALF_CONNECTED_LINKCELLS | NON_PERIODIC_LINKCELLS})
+    for (vec3r L : {vec3r(1, 1, 1), vec3r(2, 2, 2), vec3r(3, 3, 3), vec3r(5.5, 5.5, 5.5), vec3r(1, 2, 6), vec3r(4, 1, 1)}) {
+      CAPTURE(options);
+      CAPTURE(L);
+      const bool periodic = !(options & NON_PERIODIC_LINKCELLS);
+      std::uniform_real_distribution<double> U(0.0, 1.0);
+      linkCells tmp(AABB(vec3r(0, 0, 0), L), vec3r(1, 1, 1), options);
+      linkCells lc(tmp); // the copy has to keep the connections
+      std::vector<vec3r> pos(200);
+      std::vector<bool> big(200, false);
+      for (size_t i = 0; i < pos.size(); i++) {
+        pos[i].set(L.x * U(gen), L.y * U(gen), L.z * U(gen));
+        if (i % 29 == 0) big[i] = true;
+        lc.add_body(i, pos[i], big[i] ? vec3r(2, 2, 2) : vec3r(0.1, 0.1, 0.1));
+      }
+      REQUIRE(lc.oversized_bodies.bodies.size() == 7);
+
+      auto isClose = [&](size_t i, size_t j) {
+        if (big[i] || big[j]) return true; // an oversized body is a candidate for all the others
+        vec3r d = pos[j] - pos[i];
+        d.set(wrapped(d.x, L.x, periodic), wrapped(d.y, L.y, periodic), wrapped(d.z, L.z, periodic));
+        return norm(d) <= 1.0;
+      };
+      std::multiset<ij> candidates;
+      std::set<ij> found, expected;
+      lc.forEachCandidatePair([&](size_t i, size_t j) {
+        ij p(std::min(i, j), std::max(i, j));
+        candidates.insert(p);
+        if (isClose(i, j)) found.insert(p);
+      });
+      for (size_t i = 0; i < pos.size(); i++)
+        for (size_t j = i + 1; j < pos.size(); j++)
+          if (isClose(i, j)) expected.insert(ij(i, j));
+      CHECK(found == expected);
+      CHECK(candidates.size() == std::set<ij>(candidates.begin(), candidates.end()).size()); // never twice
+    }
+}
+
+TEST_CASE("linkCells::half connected cells") {
+  AABB box(vec3r(0, 0, 0), vec3r(4, 4, 4));
+  for (int options : {0, (int)NON_PERIODIC_LINKCELLS}) {
+    linkCells full(box, vec3r(1, 1, 1), options);
+    linkCells half(box, vec3r(1, 1, 1), options | HALF_CONNECTED_LINKCELLS);
+    size_t nbFull = 0, nbHalf = 0; // without the cell itself nor the oversized bodies
+    for (int x = 0; x < 4; x++)
+      for (int y = 0; y < 4; y++)
+        for (int z = 0; z < 4; z++) {
+          nbFull += full.cells[x][y][z].pcells.size() - 2;
+          nbHalf += half.cells[x][y][z].pcells.size() - 2;
+        }
+    CHECK(nbFull == 2 * nbHalf);
   }
 }
 

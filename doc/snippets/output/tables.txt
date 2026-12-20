@@ -1,0 +1,3 @@
+density of the group 1: 1000
+mu(1, 0) = 0.2
+is mu(1, 1) defined? no

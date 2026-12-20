@@ -1,0 +1,5 @@
+rotated   = 2.22045e-16 1 0
+unrotated = 1 2.22045e-16 0
+composed  = 0 -4.44089e-16 1
+R*ex      = 2.22045e-16 1 0
+angle     = 1.5708 rad (expected pi/2)

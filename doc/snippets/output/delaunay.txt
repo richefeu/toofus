@@ -1,0 +1,6 @@
+4 triangles
+4 2 3
+4 1 2
+0 4 3
+0 1 4
+interpolated: 1.1 (exact: 1.1)

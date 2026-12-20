@@ -1,0 +1,3 @@
+KS test:  D = 0.146, p < 0.01: yes
+Gaussian: mean = 4.93026, stddev = 1.95573, r = 0.99927
+ANOVA:    F(2, 15) = 9.26471, p = 0.00239878

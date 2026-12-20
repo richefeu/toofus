@@ -1,0 +1,4 @@
+t = 0, velocity = 0, copy = 0
+t = 2, velocity = 5, copy = 5
+t = 4, velocity = 10, copy = 10
+in the range: 5

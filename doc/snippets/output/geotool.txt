@@ -1,0 +1,5 @@
+ray/triangle: 1
+segment/box:  1
+edge/plane:   alpha = 0.25
+rotated:      6.12323e-17 1 0
+volume:       0.166667

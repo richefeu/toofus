@@ -1,0 +1,5 @@
+a x b = 0 0 1
+a . b = 0
+fn = 2, ft = 1 2 0, |ft| = 2.23607
+normal component = 0.8
+volume = 3

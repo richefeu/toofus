@@ -1,0 +1,108 @@
+\chapter{Messages and menus in a terminal}
+
+See also the third-party libraries of section~\ref{sec:terminal}: \texttt{termcolor}, \texttt{indicators}, \texttt{tabulate}\ldots
+
+\tool{message.hpp}{colors and messages}
+
+\begin{api}
+class msg {
+  // Styles, to be put in a stream
+  static std::string normal();                 // back to normal
+  static std::string bold();                   // dim, underlined, blink, reverse, hidden
+  static std::string fg_red();                 // text color
+  static std::string bg_red();                 // background color
+
+  // Messages
+  static std::ostream &info(const std::string &message, std::ostream &os = std::cerr);
+  static std::ostream &alert(const std::string &message, std::ostream &os = std::cerr);
+  static std::ostream &strongAlert(const std::string &message, std::ostream &os = std::cerr);
+  static std::ostream &unknown(const std::string &token, std::ostream &os = std::cerr);
+
+  static std::string HumanReadableSeconds(double ts);
+  static std::ostream &bestPrecision(std::ostream &os = std::cerr);    // all the digits
+  static std::ostream &normalPrecision(std::ostream &os = std::cerr);
+  static void loadbar(size_t x, size_t n, size_t w = 50, std::ostream &os = std::cerr);
+};
+
+__SHOW(expression);                            // displays the expression and its value
+__YOP;                                         // displays the line number: "I was here"
+__shouldNeverHappen;                           // displays a warning with the file and the line
+\end{api}
+
+The colors are \texttt{black}, \texttt{red}, \texttt{green}, \texttt{yellow}, \texttt{blue}, \texttt{magenta}, \texttt{cyan}, \texttt{white}, \texttt{lightGray}, \texttt{darkGray}, \texttt{lightRed}, \texttt{lightGreen}, \texttt{lightYellow}, \texttt{lightBlue}, \texttt{lightMagenta}, \texttt{lightCyan} and \texttt{default}.
+
+
+\tool{consoleProgressBar.hpp}{progress bar}
+
+\begin{api}
+class ConsoleProgressBar {
+  ConsoleProgressBar(size_t n = 100);          // number of steps
+  void setMax(size_t n);
+  void setTitle(const char *t);
+  void setWidth(size_t w);
+  void setProgressChar(char c);                // also setVoidChar, setOpenChar and setCloseChar
+  void update(size_t x, std::ostream &os = std::cerr);
+};
+\end{api}
+\texttt{update} can be called at each step: the bar is redrawn at most about a hundred times.
+
+\example{messages}
+\noindent(The colors are not shown here, nor what is written on \code{std::cerr}.)
+
+
+\tool{fmtLogger.hpp}{messages with levels}
+
+\begin{api}
+enum class LogLevel { trace, debug, info, warn, error, critical, off };
+class Logger {
+  static void setLevel(LogLevel t_level);      // the lower levels are hidden
+  static void setUseColors(bool useColorsFlag);
+  template <typename... Args> static void info(fmt::format_string<Args...> fmt, Args &&...args);
+  // the same for trace, debug, warn, error and critical
+};
+\end{api}
+The syntax of the messages is the one of \texttt{fmt} (section~\ref{sec:fmt}), which is in \code{toofus-gate}: the folder \texttt{toofus} must be in the include path.
+
+\example{logger}
+
+
+\tool{termMenu.hpp}{choice in a list, with the arrow keys}
+
+\begin{api}
+class TermMenu {
+  TermMenu(const std::string &prompt, std::initializer_list<std::string> choices);
+  void setPrompt(const std::string &p);
+  void addChoice(const std::string &choice);
+  int run();                                   // index of the choice
+};
+\end{api}
+
+
+\tool{termPrompt.hpp}{a value typed by the user}
+
+\begin{api}
+template <typename T> class Prompt {
+  Prompt(const std::string &p);
+  T run();
+};
+\end{api}
+
+
+\tool{termInterf.hpp}{several menus linked together}
+
+The interface is a set of named \emph{nodes}: menus, and actions. Each choice of a menu leads to another node.
+
+\begin{api}
+class TermInterf {
+  void addMenu(const std::string &name, const TermMenu &menu);
+  void addAction(const std::string &name, const std::function<std::string()> &fn);
+  void link(const std::string &from, int choiceIndex, const std::string &next);
+  void setStart(const std::string &start);
+  void run();
+};
+\end{api}
+An action returns the name of the next node, or an empty string to go back to the previous menu. The loop only ends when there is nothing to go back to; the simplest way to quit is an action that calls \texttt{exit}.
+
+These three headers require an interactive terminal, with Linux or macOS.
+
+\examplecode{term_menu}

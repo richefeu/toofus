@@ -1,0 +1,280 @@
+\chapter{Mathematics}
+
+\tool{Mth.hpp}{constants and small functions}
+
+Everything is in the namespace \texttt{Mth}.
+
+\begin{api}
+// Constants: pi, invPi, piSqr, pi_2, pi_4, _2pi, _1_3, _4_3, e, deg2rad, rad2deg
+
+T sign(T value);                               // -1 or 1
+T sqr(T value);
+T keepPositive(T value);                       // 0 if the value is negative
+T map(T value, T minA, T maxA, T minB, T maxB); // from the range A to the range B
+T lerp(T min, T max, T amount);                // linear interpolation, amount is between 0 and 1
+T norm(T num, T min, T max);                   // the inverse: (num - min) / (max - min)
+T constrain(T num, T min, T max);              // num, kept between min and max
+T floor0(T value);                             // rounded towards 0
+T round(T value);
+double heaviside(T x);                         // 1 if x >= 0, else 0
+T DiamondAngle(T x, T y);                      // like atan2 but faster: from 0 to 4 for a full turn
+T getPulse(double t, double period, double delta, T VAL_WAIT, T VAL_PULSE); // VAL_PULSE during delta
+
+T random(T value = 1);                         // between 0 and value, with std::rand
+T random(T min, T max);
+T random(std::vector<T> &data);                // one of the elements
+void sobolSequence(const int n, std::vector<double> &x);  // quasi-random numbers
+
+T dist(T x1, T x2);                            // distances in 1D, 2D (x1, y1, x2, y2)...
+T dist(T x1, T y1, T z1, T x2, T y2, T z2);    // ... and 3D
+T Q_rsqrt(T number);                           // approximation of 1/sqrt(number), for floats
+T Q_accurate_rsqrt(T number);                  // the same with one more iteration
+
+void MeanAndVariance(std::vector<T> &data, double &mean, double &var); // var: divided by n - 1
+T RSD(std::vector<T> &data);                   // standard deviation / mean
+\end{api}
+
+\code{DiamondAngle} is made for sorting points around a center: it increases with the angle, but it is not proportional to it. \code{Q_rsqrt} is the famous trick of \textit{Quake III}; on current processors, \code{1.0 / sqrt(x)} is as fast.
+\beware{Do not write \code{using namespace Mth}: \texttt{round} or \texttt{random} would conflict with the standard functions.}
+
+\example{mth}
+
+
+\section{Linear systems}
+
+Both solvers have the same use: give the size, add the values, solve. The indices start from 0.
+
+\tool{denseLinearSolver.hpp}{full matrices}
+
+\begin{api}
+class DenseLinearSolver {
+  DenseLinearSolver(int size);
+  void add_value(int row, int col, double value);
+  void multiply(const std::vector<double> &x, std::vector<double> &result) const;
+  bool solve_Gauss_Pivoting(const std::vector<double> &b, std::vector<double> &x);  // false if singular
+  bool solve_CG(const std::vector<double> &b, std::vector<double> &x,
+                double tol = 1e-6, int max_iter = 1000) const;                      // false if not converged
+  void pretty_print() const;
+  void list_values() const;
+};
+\end{api}
+
+Gauss elimination works for any invertible matrix. The conjugate gradient (\texttt{CG}) requires a \emph{symmetric positive definite} matrix, and starts from the values given in \texttt{x}.
+
+
+\tool{sparseLinearSolver.hpp}{matrices with many zeros}
+
+\begin{api}
+class SparseLinearSolver {
+  SparseLinearSolver(int size);
+  void add_value(int row, int col, double value);  // in any order; repeated values are summed
+  void finalize();                                 // after the last add_value
+  void multiply(const std::vector<double> &x, std::vector<double> &result) const;
+  bool solve_CG(const std::vector<double> &b, std::vector<double> &x,
+                double tol = 1e-6, int max_iter = 1000) const;
+  void list_values() const;
+};
+\end{api}
+
+The sum of the repeated values makes the assembly of finite elements straightforward. Both the upper and the lower parts of the symmetric matrix have to be given.
+
+\example{linsolve}
+
+
+\tool{linreg.hpp}{linear regression}
+
+\begin{api}
+class linreg {
+  static linreg *get();                        // the unique instance
+  void run(std::vector<double> &x, std::vector<double> &y);
+  double orig;                                 // y = orig + slope * x
+  double slope;
+  double err;                                  // correlation coefficient r (1 or -1: perfectly aligned)
+};
+\end{api}
+\beware{Despite its name, \texttt{err} is the correlation coefficient: the \emph{closer to} $\pm 1$, the better.}
+
+
+\tool{polyreg.hpp}{polynomial regression}
+
+\begin{api}
+void polyreg(std::vector<double> &x, std::vector<double> &y, int n, std::vector<double> &a);
+\end{api}
+\texttt{n} is the degree, and \texttt{a} receives the \texttt{n + 1} coefficients: $y = a_0 + a_1 x + a_2 x^2 + \ldots$
+
+\example{regression}
+
+
+\tool{fittingTools.hpp}{least-square fit of any function}
+
+The sum of the squared differences is minimized with the method of Powell (\hpp{powell_nr3.hpp}), which does not need any derivative.
+
+\begin{api}
+typedef std::function<double(std::vector<double> &p, double x)> paramFunc;
+
+struct LSfit {
+  // Both return the remaining sum, and put the result in Params
+  double run(std::vector<double> &X, std::vector<double> &Y, std::vector<double> &Params, paramFunc Func);
+  double run(std::vector<double> &X, std::vector<double> &Y, std::vector<double> &Params, const char *FuncName);
+
+  // Try all the known functions, sorted from the best to the worst: (remaining sum, name)
+  fitOrder bestFit(std::vector<double> &X, std::vector<double> &Y);
+
+  static void add_trigo();                     // more known functions
+  static void add_distributions();
+};
+\end{api}
+
+The functions known by their name are:
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+\texttt{"linear"} & $p_0 + p_1 x$ & \\
+\texttt{"poly2"}, \texttt{"poly3"}, \texttt{"poly4"} & $p_0 + p_1 x + p_2 x^2 + \ldots$ & \\
+\texttt{"power"} & $p_0\, x^{p_1}$ & \\
+\texttt{"exponential"} & $p_0\, e^{p_1 x}$ & \\
+\texttt{"cos"} & $p_0 + p_1 \cos(p_2 x + p_3)$ & after \code{LSfit::add_trigo()}\\
+\texttt{"gaussian\_pdf"}, \texttt{"gaussian\_cdf"} & mean $p_0$, standard deviation $p_1$ & after \code{LSfit::add_distributions()}\\
+\texttt{"cauchy\_pdf"}, \texttt{"cauchy\_cdf"} & location $p_0$, scale $p_1$ & after \code{LSfit::add_distributions()}\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+With your own function, the size of \texttt{Params} is the number of parameters, and its values are the initial guess. With a known function, \texttt{Params} can be empty. An unknown name throws \code{std::out_of_range}.
+As for any minimization, the result may depend on the initial guess.
+
+\example{lsfit}
+
+
+\tool{Levenberg-Marquardt.hpp}{non-linear least squares}
+
+This is an adaptation of \texttt{lmdif} and \texttt{lmdif1} of \texttt{MINPACK} (\url{https://www.netlib.org/minpack/}). It needs fewer evaluations than \hpp{fittingTools.hpp}, at the price of an old-fashioned interface.
+
+\begin{api}
+class levmar {
+  // The function fills fvec with the m residuals. A negative returned value stops the process
+  //   int fcn(void *p, int m, int n, const double *x, double *fvec, int iflag);
+  static int lmdif1(fcn, void *p,              // p is given to the function (your data)
+                    int m, int n,              // number of residuals, number of parameters (m >= n)
+                    double *x,                 // the parameters: initial guess, then solution
+                    double *fvec,              // array of size m
+                    double tol, int *iwa,      // array of size n
+                    double *wa, int lwa);      // array of size lwa
+  static int get_lwa(int m, int n);            // the value of lwa
+  static std::string getInfo(int info);        // the meaning of the returned value
+};
+\end{api}
+Returned values from 1 to 3 mean success. \texttt{lmdif} gives access to all the settings.
+
+\example{levmar}
+
+
+\tool{powell_nr3.hpp}{minimization of a function of several variables}
+
+Powell's method, from \textit{Numerical Recipes} (3rd edition). It does not need any derivative.
+
+\begin{api}
+template <class T> struct Powell {
+  Powell(T &func, const double ftoll = 3.0e-8); // double func(std::vector<double> &p)
+  std::vector<double> minimize(std::vector<double> &start);
+  double fret;                                  // value at the minimum
+  int iter;                                     // number of iterations
+};
+\end{api}
+\texttt{T} is any function object, for example a structure that contains the data and an \code{operator()}. The header also provides \texttt{Brent}, for a function of one variable.
+
+\example{powell}
+
+
+\tool{nr3_things.hpp}{utilities of Numerical Recipes}
+
+The few functions (\texttt{SQR}, \texttt{SIGN}, \texttt{SWAP}, \texttt{MAX}\ldots) needed by the headers that come from \textit{Numerical Recipes}. There is no reason to include it yourself.
+
+
+\tool{cubicSpline.hpp}{curve through a set of points}
+
+\begin{api}
+struct SplineSet { double a, b, c, d, x; };    // a + b h + c h^2 + d h^3, with h = X - x
+
+std::vector<SplineSet> spline(std::vector<double> &x, std::vector<double> &y);  // x in increasing order
+void getSlineCurve(std::vector<SplineSet> &cs, std::vector<double> &xsv, std::vector<double> &ysv,
+                   int ndiv = 5);              // points to be plotted, ndiv for each interval
+void derivSpline(std::vector<SplineSet> &cs, std::vector<SplineSet> &csd);
+\end{api}
+These are \emph{natural} splines: the second derivative is zero at both ends.
+
+\example{spline}
+
+
+\tool{transitFunc.hpp}{smooth transitions}
+
+Two functions, with their derivatives, for regularizing the corner of a law (such as Coulomb friction) or for switching smoothly from one value to another.
+
+\begin{api}
+class linearToPlateau {                        // a line from the origin, then a plateau
+  void set(double Plateau, double Transit, double Smoothness);
+  double func(double x);
+  double deriv(double x);
+};
+class plateauToPlateau {                       // from a plateau to another one
+  void set(double Plateau_beg, double Plateau_end, double Transit, double Smoothness);
+  double func(double x);
+  double deriv(double x);
+};
+\end{api}
+\texttt{Transit} is the abscissa of the transition, and \texttt{Smoothness} is its width. They are meant for $x \geq 0$.
+
+
+\tool{model_functions.hpp}{functions that can be exchanged at run time}
+
+\begin{api}
+class ModelFunction { virtual double operator()(double x) const = 0; };
+
+AffineFunction(double a = 0.0, double b = 0.0);                              // a x + b
+GaussFunction(double amplitude = 1.0, double mean = 0.0, double sigma = 1.0);
+TransitionFunction(double xb, double xe, double yb, double ye, double rate = 0.0); // from yb to ye
+\end{api}
+The first two have getters and setters for their parameters. \texttt{TransitionFunction} goes from \texttt{yb} (for $x<$~\texttt{xb}) to \texttt{ye} (for $x>$~\texttt{xe}); the \texttt{rate} changes its shape.
+
+\example{functions}
+
+
+\tool{Tempo.hpp}{variables driven by time}
+
+A \texttt{Tempo} is connected to one or several variables, which are modified each time \texttt{update} is called.
+
+\begin{api}
+template <class T> struct Tempo {
+  void plug(T *add);                           // connect a variable
+  void set(const std::string command, double p1 = 0, double p2 = 0, T p3 = 0, T p4 = 0);
+  std::function<T(double t)> update;           // can also be replaced by your own function
+  void send(T value);                          // gives a value to all the variables
+};
+\end{api}
+\begin{itemize}
+  \item \code{set("Ramp", t1, t2, v1, v2)}: \texttt{v1} before \texttt{t1}, \texttt{v2} after \texttt{t2}, and a linear evolution in between;
+  \item \code{set("Range", t1, t2, in, out)}: \texttt{in} between \texttt{t1} and \texttt{t2}, \texttt{out} otherwise.
+\end{itemize}
+\beware{The variables must outlive the \texttt{Tempo}, and must not move in memory (an element of a \texttt{std::vector} that grows, for example).}
+
+\example{tempo}
+
+
+\tool{perlinNoise.hpp}{smooth random fields}
+
+\begin{api}
+class PerlinNoise {
+  PerlinNoise();                               // the reference permutation of Ken Perlin
+  PerlinNoise(unsigned int seed);
+  double noise(double x, double y, double z);  // between 0 and 1
+};
+\end{api}
+The noise is worth 0.5 at all the points with integer coordinates, and it is periodic with a period of 256. Its characteristic length is 1: multiply the coordinates by a frequency, and add several frequencies (\emph{octaves}) for a fractal aspect.
+
+\examplecode{perlin}
+
+\begin{figure}[htb]
+\centering
+\includegraphics[width=0.6\linewidth]{figures/perlin}
+\caption{The image made by the example.}
+\end{figure}

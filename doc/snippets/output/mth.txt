@@ -1,0 +1,9 @@
+90 deg        = 1.5708 rad
+map           = 150
+lerp          = 12.5
+constrain     = 10
+dist          = 5
+DiamondAngle  = 1 (from 0 to 4)
+1/sqrt(16)    = 0.249577 and 0.249999
+mean, var     = 5, 4.57143
+RSD           = 0.427618

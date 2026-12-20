@@ -1,0 +1,109 @@
+\chapter{Packings}
+
+These tools build the initial state of a simulation: many bodies in a box, as dense as possible, without overlap.
+They are purely geometric. The assemblies are not in mechanical equilibrium: they have to be compressed, or left under gravity, in a discrete element simulation.
+
+
+\tool{geoPack2D.hpp}{polydisperse packing of disks}
+
+The packing is built by a Poisson-disk sampling (Bridson's algorithm) with various radii: a new disk is placed at random around an existing one, and kept if it overlaps nothing. When $k$ trials have failed around a disk, this disk is not considered any more. The process stops when no disk is active.
+
+\begin{api}
+GeoPack2D(double rmin, double rmax, int k, double xmin, double xmax, double ymin, double ymax,
+          double gap = 0.0, int max = 0);
+void seedTime();                               // use the clock to initialize rand()
+void exec();                                   // in a box with walls
+void execPeriodic();                           // in a periodic cell
+double getSolidFraction();
+void save(const char *name, size_t from = 0);  // lines: x y 0 r
+
+void appendDisk(double x, double y, double r); // place a disk yourself
+void reActivate(int from = 0, int to = 0);     // to go on with the filling after a change of parameters
+
+std::vector<Disk> sample;                      // the result: x, y, r
+double gapTol;                                 // a new disk is at a distance in [0, gapTol] from its parent
+double distMin;                                // minimum gap with the parent
+\end{api}
+
+When \texttt{max} (the maximum number of disks) is not given, it is estimated from the size of the box.
+
+\example{geopack2d}
+
+
+\tool{geoPack3D.hpp}{polydisperse packing of spheres}
+
+This is the 3D version of the previous one, with more options to control the density, and more tools to measure the result. With \texttt{gap} and \texttt{distMin} equal to zero, each sphere touches the one it comes from: the assembly is fully connected.
+
+\begin{api}
+GeoPack3D(double rmin, double rmax, size_t k, double xmin, double xmax, double ymin, double ymax,
+          double zmin, double zmax, double gap = 0.0, size_t max = 0);
+void seedTime();
+void exec(bool skipFirstStep = false);
+void execPeriodic(bool skipFirstStep = false);
+
+std::vector<Sphere> sample;                    // the result: x, y, z, r, nbNeighbors
+bool verbose;                                  // true by default
+double gapTol, distMin;
+
+// Limits, for a looser packing. To be called before exec
+void limit_localNumberNeighbors(double dst, size_t value);  // at most 'value' neighbors closer than dst
+void limit_localSolidFraction(double dst, double value);    // local solid fraction, in a shell of width dst
+
+// Measurements
+double getSolidFraction();
+double getCoordinationNumber(double contactGap = 0.0);
+size_t getNumberOfConnectedComponents(double contactGap = 0.0);
+
+// A denser state, with overlaps
+void inflateRadii(double factor);
+double inflateToSolidFraction(double phiTarget);            // returns the factor applied to the radii
+
+// Files
+void save(const char *name);                   // lines: x y z r
+void saveBox(const char *name);
+void saveVTK(const char *name);                // to be opened with ParaView
+void saveSVG(const char *name);
+void saveSVG(const char *name, const SvgOptions &opt);
+\end{api}
+
+The fields of \texttt{SvgOptions} are \texttt{alphaDeg} and \texttt{depthScale} (angle and scale of the receding axis), \texttt{ppl} (pixels per unit of length), \texttt{drawCell}, \texttt{drawParticles}, \texttt{drawConnections}, \texttt{drawGhosts} (periodic images) and \texttt{contactGap}.
+
+The solid fraction is the sum of the volumes of the spheres divided by the volume of the box: it is overestimated once the spheres overlap.
+The folder \code{notes-geoPack3D} contains a note about the method, and \code{examples/geoPack3D_dense.cpp} and \code{examples/geoPack3D_loose.cpp} show how to get a dense and a loose assembly.
+
+\example{geopack3d}
+
+\begin{figure}[htb]
+\centering
+\includegraphics[width=0.5\linewidth]{figures/geopack3d}
+\caption{The packing of the example, after the inflation of the radii, drawn by \texttt{saveSVG}.}
+\end{figure}
+
+
+\tool{OBBpacker.hpp}{random packing of boxes}
+
+The boxes have random sizes (homothetic to a given one) and uniformly random positions. They are placed at random, from the largest to the smallest, where they do not overlap. The container is a box or an elliptic cylinder.
+
+\begin{api}
+class OBBPacker {
+  enum ContainerType { CUBOID, CYLINDER };
+  enum PackingDirection { X, Y, Z };           // axis of the cylinder, and axis used by sort
+
+  void setContainerType(ContainerType container_type);
+  void setContainerLength(double LX, double LY, double LZ);     // from 0 to LX, etc.
+  void setPackingDirection(PackingDirection D);
+  void setOBBDimensions(double xobb, double yobb, double zobb); // full lengths
+  void setHomothetyRange(double from, double to);               // scale factors
+  void setNbOBBsTarget(size_t nb_obbs);                         // stop when one of these 3 values
+  void setSolidFractionTarget(double solid_fraction_target);    // is reached
+  void setNbTrialsMax(size_t nb_trials_max);                    // (trials for a single box)
+
+  void pack(std::vector<OBB> &obbs);
+  void sort(std::vector<OBB> &obbs);           // along the packing direction
+  void save_pack(const char *fname, const std::vector<OBB> &obbs);  // center, 3 axes, half-lengths
+};
+\end{api}
+
+The random numbers always start from the same seed: two runs give the same boxes sizes and positions. This method is only efficient for low solid fractions (less than 0.3, say).
+
+\example{obbpacker}

@@ -1,0 +1,178 @@
+\chapter{Colors, images and plots}
+
+\tool{ColorTable.hpp}{from a value to a color}
+
+\begin{api}
+class ColorTable {
+  ColorTable(int tableID_ = MATLAB_JET);
+  void setMinMax(float Min, float Max);        // values of the first and the last colors
+
+  void getRGB(float value, colorRGBA *col);    // r, g, b, a from 0 to 255, and toHexString()
+  void getColor4ub(float value, color4ub *col);
+  void getColor4f(float value, color4f *col);  // from 0.0 to 1.0
+  void getRandomRGB8(colorRGBA *col);
+
+  // Settings that need a call to Rebuild()
+  void setTableID(int id);
+  void setSize(int Size);                      // number of colors
+  void setInvert(bool i);
+  void setSwap(bool s);
+  void setBias(float Bias);
+  void setCurvature(float Curv);
+  void setRotation(int Rot);
+  void Rebuild(int seed = 1234, float distmax = 100.0);
+
+  // Your own table: positions, and {r, g, b, a} for each of them
+  void rebuild_interp_rgba(std::vector<int> cpos, std::vector<std::vector<int>> cols);
+  void rebuild_interp_hsv(std::vector<int> cpos, std::vector<std::vector<int>> cols);
+
+  void savePpm(const char *name);
+  void Print();
+};
+\end{api}
+
+\newcommand{\ctable}[2]{\texttt{\detokenize{#1}} & \includegraphics[width=4.2cm,height=0.32cm]{colorTable/color_table_#2}}
+\begin{center}\footnotesize
+\begin{tabular}{@{}llll@{}}
+\toprule
+\ctable{MATLAB_JET}{matlab_jet} & \ctable{VIS5D}{vis5d}\\
+\ctable{MATLAB_HOT}{matlab_hot} & \ctable{SAMCET}{samcet}\\
+\ctable{MATLAB_PINK}{matlab_pink} & \ctable{RAINBOW}{rainbow}\\
+\ctable{MATLAB_HSV}{matlab_hsv} & \ctable{EMC2000}{emc2000}\\
+\ctable{MATLAB_BONE}{matlab_bone} & \ctable{SPECTRUM}{spectrum}\\
+\ctable{MATLAB_SPRING}{matlab_spring} & \ctable{GRAYSCALE}{grayscale}\\
+\ctable{MATLAB_SUMMER}{matlab_summer} & \ctable{RANDOM}{random}\\
+\ctable{MATLAB_AUTUMN}{matlab_autumn} & \ctable{MATLAB_COOL}{matlab_cool}\\
+\ctable{MATLAB_WINTER}{matlab_winter} & \ctable{MATLAB_COPPER}{matlab_copper}\\
+\bottomrule
+\end{tabular}
+\end{center}
+There are also \code{BLUE_RED_YELLOW_WHITE}, \code{ALL_BLACK}, \code{ALL_WHITE} and \code{CYCLIC}.
+
+For showing a quantity, prefer a table whose lightness increases regularly (\code{GRAYSCALE}, \code{MATLAB_HOT}, \code{MATLAB_BONE}\ldots): \code{MATLAB_JET} creates visual boundaries that are not in the data.
+
+\beware{The constructor calls \code{srand(1234)}: it restarts the sequence given by \texttt{rand()} in the whole application. The names of the tables are macros, as well as \texttt{MIN}: they may conflict with your own names.}
+
+
+\tool{ppm.hpp}{images without any library}
+
+\begin{api}
+class ppm {
+  ppm(const std::string &fname);               // read a file
+  ppm(const unsigned int _width, const unsigned int _height);
+  void read(const std::string &fname);
+  void write(const std::string &fname);
+  std::vector<unsigned char> r, g, b;          // the pixel (x, y) is at y * width + x
+  unsigned int width, height, size;
+};
+\end{api}
+The \texttt{ppm} format is read by most of the image viewers. With \texttt{ImageMagick}, \code{magick image.ppm image.png} converts it.
+
+\example{colortable}
+
+\begin{figure}[htb]
+\centering
+\includegraphics[width=0.45\linewidth]{figures/gradient}
+\caption{The image made by the example.}
+\end{figure}
+
+
+\tool{svgPlot.hpp}{a curve in an SVG file}
+
+\begin{api}
+struct SVGPlot {
+  void adjustRanges(const std::vector<double> &xvec, const std::vector<double> &yvec,
+                    int nx = 10, int ny = 10); // ranges, and about nx and ny intervals
+  void generate(const std::vector<double> &xvec, const std::vector<double> &yvec,
+                const std::string &filename);
+
+  double width{500.0}, height{300.0}, padding{50.0};
+  std::string xlabel{"x label"}, ylabel{"y label"};
+  double xRangeMin{0.0}, xRangeMax{10.0}, yRangeMin{-1.0}, yRangeMax{1.0};
+  double xTickInterval{1.0}, yTickInterval{1.0};
+  int xTicksPrecision{2}, yTicksPrecision{2};
+  bool showGrid{true}, showBox{true}, showTickLabels{true}, showTickMarks{true};
+  bool dashedLine{false}, hasMarkers{true};
+  std::string fillMarkers{"none"}, strokeMarkers{"black"};
+  double radiusMarkers{3};
+  int stepMarkers{1};                          // one marker every stepMarkers points
+  double axisLabelDistance{30}, tickLabelDistance{5};
+};
+\end{api}
+
+\examplecode{svgplot}
+
+\begin{figure}[htb]
+\centering
+\includegraphics[width=0.7\linewidth]{figures/svgplot}
+\caption{The plot made by the example.}
+\end{figure}
+
+
+\tool{svgtools.hpp}{drawings in an SVG file}
+
+The style of each element is written as in the SVG standard, \textit{e.g.}, \code{"fill:none;stroke:black"}.
+
+\begin{api}
+class SVGfile {
+  SVGfile(std::ostream &outstream = std::cout);
+  void begin(int width, int height);
+  void end();
+
+  void line(double x1, double y1, double x2, double y2, const char *style);
+  void rect(double x, double y, double w, double h, const char *style);
+  void circle(double cx, double cy, double r, const char *style);
+  void ellipse(double cx, double cy, double rx, double ry, const char *style);
+  void polygon(std::vector<vec2r> &vert, const char *style);
+  void text(double x, double y, const char *style, const char *content);
+
+  // The functions above can also start with a viewZone. These ones always do
+  void arc(viewZone &vz, double cx, double cy, double r0, double r1, double a0, double a1, const char *style);
+  void curve(viewZone &vz, std::vector<double> &x, std::vector<double> &y, const char *style);
+  void scatter(viewZone &vz, std::vector<double> &x, std::vector<double> &y, double radius, const char *style);
+
+  void group(const char *id);                  // elements that can be used again
+  void endGroup();
+  void use(const char *id, double x, double y);
+  void put(const char *s);                     // any SVG code
+};
+
+struct viewZone {                              // a rectangle of the drawing with its own scale
+  viewZone(double x_, double y_, double w_, double h_);
+  void adjustRange(double xmin, double xmax, double ymin, double ymax);
+};
+\end{api}
+
+\examplecode{svgfile}
+
+\begin{figure}[htb]
+\centering
+\includegraphics[width=0.7\linewidth]{figures/svgfile}
+\caption{The drawing made by the example.}
+\end{figure}
+
+
+\tool{vectorPolarPlot.hpp}{distribution of the directions of vectors}
+
+Typically, the orientations of the contacts in a granular assembly. The probability density $P(\theta)$ is a Fourier series whose coefficients are computed from the vectors:
+\[ P(\theta) = \frac{1}{2\pi}\left[1 + \sum_{n=1}^{N} a_n\cos(n\theta) + b_n\sin(n\theta)\right], \quad
+   a_n = 2\,\langle\cos n\theta\rangle, \quad b_n = 2\,\langle\sin n\theta\rangle. \]
+
+\begin{api}
+class AngularDistributionPlotter {
+  AngularDistributionPlotter(const std::vector<vec2r> &normals, int polyDegree = 3);  // polyDegree is N
+  void generatePlot(const std::string &filename);    // SVG file: the curve r = P(theta)
+  const std::vector<double> &getAngles() const;      // from 0 to 2 pi, one per degree
+  const std::vector<double> &getPdf() const;
+};
+\end{api}
+The lengths of the vectors do not matter. An isotropic distribution gives a circle of radius $1/2\pi \approx 0.159$. For contacts, give each normal with its opposite: the odd terms vanish. With few vectors, keep a small degree.
+\beware{With strongly concentrated directions, the truncated series can be negative; these values are replaced by 0.}
+
+\examplecode{polarplot}
+
+\begin{figure}[htb]
+\centering
+\includegraphics[width=0.5\linewidth]{figures/polarplot}
+\caption{The plot made by the example: the directions are more numerous along $x$.}
+\end{figure}

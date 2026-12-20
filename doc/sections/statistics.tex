@@ -1,0 +1,122 @@
+\chapter{Statistics and signals}
+
+\tool{histo.hpp}{histograms and probability densities}
+
+\begin{api}
+struct bar {
+  double X;                                    // center of the bin
+  double ProbDensity;                          // its height
+  double Width;
+};
+
+class histo {
+  std::vector<bar> data;
+  double min, max;
+  void save(const char *name);                 // lines: X  ProbDensity  Width/2
+  double entropyShannon();
+  double entropyFisher();                      // Fisher information: integral of P'^2 / P
+
+  // Number of values in each bin, or proportion if normalize is true
+  static histo histoNumBins(std::vector<double> &value, size_t nbins, bool normalize = true);
+
+  // Probability densities (the area is 1)
+  static histo pdfNumBins(std::vector<double> &value, size_t nbins);
+  static histo pdfNumBinsRange(std::vector<double> &value, size_t nbins, double min, double max);
+  static histo pdfMaxPerBin(std::vector<double> &value, size_t maxEltPerBin);
+  static histo pdfMaxPerBin_minWidth(std::vector<double> &value, size_t maxEltPerBin, double minWidth);
+  static histo pdf(std::vector<double> &value, size_t quality = 100);
+  static histo pdfSpline(std::vector<double> &value, size_t nbPoints = 30, size_t nbKnots = 0);  // smooth
+};
+\end{api}
+
+\texttt{pdfMaxPerBin} puts the same number of values in all the bins: they are narrow where there are many values, and wide in the tails. This is a good choice for distributions that cover several decades, such as contact forces.
+
+\beware{The vectors of values get sorted. \texttt{pdfNumBinsRange} counts the values smaller than \texttt{min} in the first bin.}
+
+\texttt{pdfSpline} interpolates the cumulative distribution with a cubic spline that never decreases, and derives it. The result is smooth and never negative. \texttt{nbPoints} is the number of bars, and \texttt{nbKnots} the number of intervals of the spline: the fewer, the smoother (by default, the cubic root of the number of values).
+
+\texttt{entropyFisher} is larger for a sharper distribution: $1/\sigma^2$ for a Gaussian. Since it contains a derivative, it is sensitive to the noise: use it with \texttt{pdfSpline}, or with few bins.
+
+\example{histo}
+
+
+\tool{KStest.hpp}{Kolmogorov--Smirnov tests}
+
+\begin{api}
+// Does the sample follow a given cumulative distribution?
+template <typename T> void KSONE(const std::vector<T> &data, std::vector<double> &Params,
+                                 std::function<double(std::vector<double> &p, double x)> func, T &D, T &PROB);
+// Do the two samples follow the same distribution?
+template <typename T> void KSTWO(const std::vector<T> &data1, const std::vector<T> &data2, T &D, T &PROB);
+\end{api}
+\texttt{D} is the largest distance between the two cumulative distributions, and \texttt{PROB} is the p-value: if it is small (less than 0.05, say), the distributions are different.
+
+
+\tool{fitCDF.hpp}{parameters of a distribution}
+
+\begin{api}
+template <typename T>
+void fit_cdf(std::vector<T> &data, std::vector<T> &Params, const char *cdf_func_name, T &D, T &PROB, T &pearson);
+\end{api}
+The parameters are those that minimize the distance \texttt{D} between the cumulative distribution of the data and the one of the model:
+\begin{itemize}
+  \item \texttt{"gaussian"}: mean and standard deviation;
+  \item \texttt{"uniform"}: slope and ordinate at the origin of the line (this is what is used for any unknown name);
+  \item \texttt{"q-gaussian"}: $q$ and $\beta$. It is very slow.
+\end{itemize}
+The other results are the p-value, \texttt{PROB}, and the correlation coefficient.
+\beware{This p-value is too optimistic, because the parameters have been adjusted on the same data.}
+
+
+\tool{anova.hpp}{one-way analysis of variance}
+
+It tells whether the means of several groups are significantly different.
+
+\begin{api}
+class anova {
+  static void test(std::vector<std::vector<double>> &samples, anovaResult &result);
+  static void print(anovaResult &result);      // the usual table
+  static double FDist(double F, double m, double n); // probability to exceed F, m and n degrees of freedom
+};
+struct anovaResult {
+  double F, p;
+  size_t df_treatment, df_residual, df_total;  // degrees of freedom
+  double ss_treatment, ss_residual, ss_total;  // sums of squares
+  double ms_treatment, ms_residual;            // means of squares
+};
+\end{api}
+
+\example{stattests}
+
+
+\tool{qgauss.hpp}{q-Gaussian distribution}
+
+The distribution of Tsallis, whose tails are heavier than those of a Gaussian when $q>1$ ($q \to 1$ is the Gaussian).
+
+\begin{api}
+class QGaussian {
+  QGaussian(double q, double beta);            // q < 3, and q different from 1
+  double operator()(double x);                 // probability density
+  double get_integrated_value(double x);       // cumulative distribution
+};
+\end{api}
+The normalization and the cumulative distribution are computed numerically.
+
+
+\tool{signalStat.hpp}{visibility graphs}
+
+In the visibility graph of a time series, two points are linked if the straight line between them passes above all the points in between. The exponent of the distribution of the number of links characterizes fractal series.
+
+\begin{api}
+class signalStat {
+  static void visibilityGraphBasic(std::vector<double> &t, std::vector<double> &y,
+                                   std::vector<std::pair<int, int>> &graph);
+  static void visibilityGraphFast(std::vector<double> &t, std::vector<double> &y,
+                                  std::vector<std::pair<int, int>> &graph);   // same result, faster
+  // A fractal signal, for testing: nt points between x0 and xf, are added to t and y
+  static void WeierstrassFunction(double g, double h, double x0, double xf, int nt,
+                                  std::vector<double> &t, std::vector<double> &y);
+};
+\end{api}
+
+\example{signal}

@@ -55,6 +55,34 @@ TEST_CASE("NeuralNetwork::save and load") {
   std::remove(name);
 }
 
+TEST_CASE("NeuralNetwork::backQuery") {
+  for (int id :
+       {SIGMOID_ACTIVATOR_ID, TANH_ACTIVATOR_ID, BINARY_STEP_ACTIVATOR_ID, IDENTITY_ACTIVATOR_ID, RELU_ACTIVATOR_ID}) {
+    CAPTURE(id);
+    NeuralNetwork nn(3, 6, 2, 0.1, id);
+    // some outputs that can be reached
+    cvector in = {0.3, -0.4, 0.2}, wanted(2), found, out(2);
+    nn.query(in, wanted);
+    double error = nn.backQuery(wanted, found);
+    REQUIRE(found.size() == 3);
+    CHECK(error < 1e-8);
+    nn.query(found, out);
+    for (int i = 0; i < 2; i++) CHECK(out[i] == doctest::Approx(wanted[i]));
+
+    // the solution does not move if it is given
+    cvector same = in;
+    CHECK(nn.backQuery(wanted, same) < 1e-10);
+    CHECK(same == in);
+  }
+
+  // not reachable: the remaining distance tells it
+  NeuralNetwork nn(2, 4, 1, 0.1);
+  cvector wanted = {1.5}, found, bad(3);
+  CHECK(nn.backQuery(wanted, found) >= 0.5);
+  CHECK(nn.backQuery(bad, found) == -1.0);
+  CHECK(invBinary(binary(0.4)) == doctest::Approx(0.4));
+}
+
 TEST_CASE("DANN::learning a linear function") {
   srand(1);
   Neuron::setWeightinitialization("unif[-1..1]");

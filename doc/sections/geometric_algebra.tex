@@ -1,0 +1,938 @@
+%%%%%%%%%%%
+%%% SECTION %%%
+\chapter{Geometric algebra}
+
+This chapter covers the fundamental geometric types used throughout \texttt{toofus}: 2D and 3D vectors, 2$\times$2 and 3$\times$3 matrices, and quaternions.
+The vectors and matrices are templated on a scalar type \texttt{T} and ship with type aliases: the suffix \texttt{r} (\emph{real}) stands for \texttt{double}, \texttt{i} for \texttt{int}, \texttt{ui} for \texttt{unsigned int}, and \texttt{b} for \texttt{bool}. The matrices also have \texttt{f} for \texttt{float}.
+All these types are trivially copyable: a \texttt{std::vector} of them is contiguous in memory and cheap to copy.
+
+
+% ==============================================================
+\tool{vec2.hpp}{2D vectors}
+
+The \texttt{vec2} template class represents a 2D vector $(x, y)$ of type \texttt{T}.
+It provides a complete set of arithmetic, geometric, and rotation operations.
+The class is designed to be lightweight: it holds exactly two values and adds no virtual methods or overhead.
+
+\subsection*{Member data}
+
+\begin{itemize}
+  \item \syntax{\type{T} \param{x}, \param{y}}
+    The two components of the vector, both initialized to \texttt{0} by default.
+\end{itemize}
+
+\subsection*{Constructors and assignment}
+
+\begin{itemize}
+  \item \syntax{\keyword{vec2}()}
+    Default constructor; sets $x = y = 0$.
+
+  \item \syntax{\keyword{vec2}(\type{T} \param{X}, \type{T} \param{Y})}
+    Constructs a vector with the given components.
+
+  \item \syntax{\keyword{vec2}(const \type{vec2} \&\param{v})}
+    Copy constructor.
+
+  \item \syntax{\return{vec2\&} operator=(const \type{vec2} \&\param{V})}
+    Copy assignment.
+\end{itemize}
+
+\subsection*{Static factory methods}
+
+\begin{itemize}
+  \item \syntax{static \return{vec2} \keyword{zero}()}  Returns $(0,\,0)$.
+  \item \syntax{static \return{vec2} \keyword{one}()}   Returns $(1,\,1)$.
+  \item \syntax{static \return{vec2} \keyword{unit\_x}()} Returns $(1,\,0)$.
+  \item \syntax{static \return{vec2} \keyword{unit\_y}()} Returns $(0,\,1)$.
+\end{itemize}
+
+\subsection*{Setters and tests}
+
+\begin{itemize}
+  \item \syntax{\return{void} \keyword{reset}()}
+    Sets $x = y = 0$.
+
+  \item \syntax{\return{void} \keyword{set}(\type{T} \param{X}, \type{T} \param{Y})}
+    Sets $x \leftarrow X$, $y \leftarrow Y$.
+
+  \item \syntax{\return{void} \keyword{set}(\type{T} \param{val})}
+    Sets $x = y \leftarrow \mathtt{val}$.
+
+  \item \syntax{\return{bool} \keyword{isnull}(const \type{T} \param{tol} = 1e-20) const}
+    Returns \texttt{true} if $|x| < \mathtt{tol}$ and $|y| < \mathtt{tol}$.
+\end{itemize}
+
+\subsection*{Accessors and indexing}
+
+\begin{itemize}
+  \item \syntax{\return{T*} \keyword{c\_vec}()}
+    Returns a raw pointer to \texttt{x}, giving direct access to the underlying array.
+    Low-level; useful for interfacing with C APIs.
+
+  \item \syntax{\return{T\&} operator[](\type{int} \param{i})}
+    \syntax{const \return{T\&} operator[](\type{int} \param{i}) const}
+    (Variants also accept \type{size\_t}.)
+    Index access: \texttt{0}~$\to$~\texttt{x}, \texttt{1}~$\to$~\texttt{y}.
+
+  \item \syntax{const \return{T} \keyword{n}() const}
+    \syntax{const \return{T} \keyword{t}() const}
+    Aliases for \texttt{x} and \texttt{y}, using the contact-frame convention
+    where axes are noted $n$ (normal) and $t$ (tangential).
+\end{itemize}
+
+\subsection*{Arithmetic operators}
+
+All standard arithmetic operations are provided, both in-place and as free functions returning a new vector.
+
+\begin{itemize}
+  \item \syntax{\return{vec2\&} operator+=(const \type{vec2} \&\param{a})}
+    \syntax{\return{vec2\&} operator-=(const \type{vec2} \&\param{a})}
+    \syntax{\return{vec2\&} operator*=(\type{T} \param{k})}
+    \syntax{\return{vec2\&} operator/=(\type{T} \param{k})}
+    In-place addition, subtraction, scalar multiplication, scalar division.
+
+  \item \syntax{friend \return{vec2} operator+(const \type{vec2} \&\param{a}, const \type{vec2} \&\param{b})}
+    \syntax{friend \return{vec2} operator-(const \type{vec2} \&\param{a}, const \type{vec2} \&\param{b})}
+    \syntax{friend \return{vec2} operator-(const \type{vec2} \&\param{a})}
+    Binary addition, subtraction, and unary negation.
+
+  \item \syntax{friend \return{vec2} operator*(const \type{vec2} \&\param{a}, \type{T} \param{k})}
+    \syntax{friend \return{vec2} operator*(\type{T} \param{k}, const \type{vec2} \&\param{a})}
+    \syntax{friend \return{vec2} operator/(const \type{vec2} \&\param{a}, \type{T} \param{k})}
+    Scalar multiplication (both orderings) and scalar division.
+\end{itemize}
+
+\subsection*{Vector operations}
+
+\begin{itemize}
+  \item \syntax{friend \return{T} operator*(const \type{vec2} \&\param{a}, const \type{vec2} \&\param{b})}
+    Dot product: $\mathbf{a} \cdot \mathbf{b} = a_x b_x + a_y b_y$.
+
+  \item \syntax{friend \return{T} \keyword{cross}(const \type{vec2<T>} \&\param{a}, const \type{vec2<T>} \&\param{b})}
+    2D cross product (scalar): $a_x b_y - a_y b_x$.
+    Equals $\|\mathbf{a}\|\|\mathbf{b}\|\sin\theta$ where $\theta$ is the signed angle from $\mathbf{a}$ to $\mathbf{b}$.
+    Positive if $\mathbf{b}$ is counter-clockwise from $\mathbf{a}$.
+
+  \item \syntax{friend \return{T} \keyword{determinant}(const \type{vec2<T>} \param{a}, const \type{vec2<T>} \param{b})}
+    Returns $a_x b_y - b_x a_y$, identical to \texttt{cross(a,b)}.
+    Equals the signed area of the parallelogram spanned by $\mathbf{a}$ and $\mathbf{b}$.
+
+  \item \syntax{friend \return{T} \keyword{angleBetweenVectors}(const \type{vec2<T>} \&\param{a}, const \type{vec2<T>} \&\param{b})}
+    Signed (anti-clockwise positive) angle from $\mathbf{a}$ to $\mathbf{b}$, in $[-\pi,\,\pi]$ rad. Uses \texttt{atan2}.
+
+  \item \syntax{friend \return{T} \keyword{inclinationX}(const \type{vec2<T>} \&\param{v})}
+    Angle of \param{v} with respect to the $x$-axis, in $[-\pi,\,\pi]$ rad. Equivalent to \texttt{atan2(v.y, v.x)}.
+
+  \item \syntax{friend \return{T} \keyword{norm2}(const \type{vec2} \&\param{a})}
+    Squared length: $\|\mathbf{a}\|^2 = a_x^2 + a_y^2$.
+
+  \item \syntax{friend \return{T} \keyword{norm}(const \type{vec2} \&\param{a})}
+    \syntax{\return{T} \keyword{length}() const}
+    Length of the vector: $\|\mathbf{a}\| = \sqrt{a_x^2 + a_y^2}$.
+
+  \item \syntax{\return{T} \keyword{normSup}() const}
+    Sup norm (L$_\infty$): $\max(|x|,\,|y|)$.
+
+  \item \syntax{\return{T} \keyword{normalize}()}
+    Normalizes the vector in place and returns the original length.
+    Has no effect if the vector is zero.
+
+  \item \syntax{\return{vec2} \keyword{normalized}() const}
+    Returns a normalized copy without modifying the vector.
+
+  \item \syntax{friend \return{vec2<T>} \keyword{lerp}(\type{double} \param{t}, const \type{vec2<T>} \&\param{a}, const \type{vec2<T>} \&\param{b})}
+    Linear interpolation: $(1-t)\,\mathbf{a} + t\,\mathbf{b}$.
+
+  \item \syntax{friend \return{vec2<T>} \keyword{component\_product}(const \type{vec2<T>} \&\param{a}, const \type{vec2<T>} \&\param{b})}
+    Element-wise product: $(a_x b_x,\; a_y b_y)$.
+
+  \item \syntax{friend \return{vec2<T>} \keyword{component\_min}(\ldots)}
+    \syntax{friend \return{vec2<T>} \keyword{component\_max}(\ldots)}
+    \syntax{friend \return{vec2<T>} \keyword{component\_abs}(\ldots)}
+    Element-wise minimum, maximum, and absolute value.
+\end{itemize}
+
+\subsection*{2D rotations}
+
+\begin{itemize}
+  \item \syntax{\return{void} \keyword{quarterRightTurn}()}
+    Rotates the vector $90^\circ$ \emph{clockwise} in place:
+    $(x, y) \;\to\; (y, -x)$.
+
+  \item \syntax{\return{void} \keyword{quarterLeftTurn}()}
+    Rotates the vector $90^\circ$ \emph{counter-clockwise} in place:
+    $(x, y) \;\to\; (-y, x)$.
+
+  \item \syntax{\return{vec2} \keyword{quarterRightTurned}() const}
+    Returns a $90^\circ$ clockwise-rotated copy, without modifying \texttt{this}.
+
+  \item \syntax{\return{vec2} \keyword{quarterLeftTurned}() const}
+    Returns a $90^\circ$ counter-clockwise-rotated copy, without modifying \texttt{this}.
+\end{itemize}
+
+\begin{figure}[htb]
+\centering
+\begin{tikzpicture}[>=latex, scale=1.4]
+  % Light grid
+  \foreach \x in {-1,0,1} \draw[gray!25] (\x,-1.3) -- (\x,1.3);
+  \foreach \y in {-1,0,1} \draw[gray!25] (-1.3,\y) -- (1.3,\y);
+  % Axes
+  \draw[->, thin, gray] (-1.5,0) -- (1.5,0) node[right, font=\small] {$x$};
+  \draw[->, thin, gray] (0,-1.5) -- (0,1.5) node[above, font=\small] {$y$};
+  % Original vector v = (1,1)
+  \draw[->, very thick] (0,0) -- (1,1)
+      node[above right, font=\small] {$\mathbf{v} = (a,b)$};
+  % quarterRightTurned = (b, -a) -> (1,-1) for a=b=1
+  \draw[->, very thick, doofusred] (0,0) -- (1,-1)
+      node[right, font=\small] {\textcolor{doofusred}{\texttt{quarterRightTurned}} $= (b,-a)$};
+  % quarterLeftTurned = (-b, a) -> (-1,1) for a=b=1
+  \draw[->, very thick, doofusblue] (0,0) -- (-1,1)
+      node[above, font=\small] {\textcolor{doofusblue}{\texttt{quarterLeftTurned}} $= (-b,a)$};
+  % CW arc: draw CCW from -45 to 45, arrow at start
+  \draw[<-, doofusred, thick]
+      ({0.65*cos(-45)},{0.65*sin(-45)}) arc[start angle=-45, end angle=45, radius=0.65];
+  \node[doofusred, font=\small] at (0.9, 0) {$90^\circ$};
+  % CCW arc: draw CCW from 45 to 135, arrow at end
+  \draw[->, doofusblue, thick]
+      ({0.65*cos(45)},{0.65*sin(45)}) arc[start angle=45, end angle=135, radius=0.65];
+  \node[doofusblue, font=\small] at (-0.8, 0.1) {$90^\circ$};
+\end{tikzpicture}
+\caption{Effect of \texttt{quarterRightTurned} ({\color{doofusred}red}) and
+         \texttt{quarterLeftTurned} ({\color{doofusblue}blue}) applied to $\mathbf{v} = (a,b)$ (black).
+         Both produce a vector of the same length, perpendicular to $\mathbf{v}$.}
+\end{figure}
+
+\subsection*{Comparison and I/O}
+
+\begin{itemize}
+  \item \syntax{\return{bool} operator==(const \type{vec2<T>} \&\param{other}) const}
+    \syntax{\return{bool} operator!=(const \type{vec2<T>} \&\param{other}) const}
+    Exact equality / inequality on both components.
+
+  \item \syntax{friend \return{std::ostream\&} operator<<(\type{std::ostream\&}, const \type{vec2} \&)}
+    Writes \texttt{"x y"} (space-separated) to the stream.
+
+  \item \syntax{friend \return{std::istream\&} operator>>(\type{std::istream\&}, \type{vec2} \&)}
+    Reads two whitespace-separated values into \texttt{x} and \texttt{y}.
+\end{itemize}
+
+\subsection*{Type aliases and utilities}
+
+\begin{itemize}
+  \item \texttt{vec2r}~$\equiv$~\texttt{vec2<double>}, \quad
+        \texttt{vec2i}~$\equiv$~\texttt{vec2<int>}, \quad
+        \texttt{vec2ui}~$\equiv$~\texttt{vec2<unsigned int>}, \quad
+        \texttt{vec2b}~$\equiv$~\texttt{vec2<bool>}
+  \item A specialization of \texttt{std::less<vec2<T>>} is provided, enabling use as map/set keys (lexicographic order on $(x, y)$).
+\end{itemize}
+
+\example{vec2}
+
+
+% ==============================================================
+\tool{vec3.hpp}{3D vectors}
+
+The \texttt{vec3} template class represents a 3D vector $(x, y, z)$ of type \texttt{T}.
+It mirrors the \texttt{vec2} interface and adds the cross product, 3D-specific norms,
+and several normalization variants designed to be robust against floating-point edge cases.
+
+\subsection*{Member data}
+
+\begin{itemize}
+  \item \syntax{\type{T} \param{x}, \param{y}, \param{z}}
+    The three components, all initialized to \texttt{0} by default.
+\end{itemize}
+
+\subsection*{Constructors and assignment}
+
+\begin{itemize}
+  \item \syntax{\keyword{vec3}()}
+    Default constructor; sets $x = y = z = 0$.
+
+  \item \syntax{\keyword{vec3}(\type{T} \param{X}, \type{T} \param{Y}, \type{T} \param{Z})}
+    Constructs a vector with the given components.
+
+  \item \syntax{\keyword{vec3}(const \type{vec3} \&\param{v})}
+    Copy constructor.
+
+  \item \syntax{\return{vec3\&} operator=(const \type{vec3} \&\param{V})}
+    Copy assignment.
+\end{itemize}
+
+\subsection*{Static factory methods}
+
+\begin{itemize}
+  \item \syntax{static \return{vec3} \keyword{zero}()}   Returns $(0,\,0,\,0)$.
+  \item \syntax{static \return{vec3} \keyword{one}()}    Returns $(1,\,1,\,1)$.
+  \item \syntax{static \return{vec3} \keyword{unit\_x}()} Returns $(1,\,0,\,0)$.
+  \item \syntax{static \return{vec3} \keyword{unit\_y}()} Returns $(0,\,1,\,0)$.
+  \item \syntax{static \return{vec3} \keyword{unit\_z}()} Returns $(0,\,0,\,1)$.
+\end{itemize}
+
+\subsection*{Setters, randomization, and tests}
+
+\begin{itemize}
+  \item \syntax{\return{void} \keyword{reset}()}
+    Sets $x = y = z = 0$.
+
+  \item \syntax{\return{void} \keyword{set}(\type{T} \param{X}, \type{T} \param{Y}, \type{T} \param{Z})}
+    Sets the three components individually.
+
+  \item \syntax{\return{void} \keyword{set}(\type{T} \param{val})}
+    Sets $x = y = z \leftarrow \mathtt{val}$.
+
+  \item \syntax{\return{void} \keyword{randomize\_direction}(\type{double} \param{val})}
+    Sets the vector to a random direction, with the length \param{val}.
+    The three components are drawn uniformly and then normalized, so the directions are \emph{not}
+    uniformly distributed on the sphere (there are more of them towards the corners of the cube).
+    The internal engine always starts with the same seed.
+
+  \item \syntax{\return{void} \keyword{randomize\_direction\_xz}(\type{double} \param{val})}
+    Same as \texttt{randomize\_direction}, but forces $y = 0$: the result lies
+    in the horizontal $(x,z)$ plane. Useful when the $y$ axis represents vertical.
+
+  \item \syntax{\return{bool} \keyword{isnull}(const \type{T} \param{tol} = 1e-20) const}
+    Returns \texttt{true} if $|x|$, $|y|$, and $|z|$ are all below \param{tol}.
+\end{itemize}
+
+\subsection*{Accessors and indexing}
+
+\begin{itemize}
+  \item \syntax{\return{T*} \keyword{c\_vec}()}
+    Raw pointer to \texttt{x}. Useful for passing to OpenGL or C functions expecting
+    a float/double array of 3 elements.
+
+  \item \syntax{\return{T\&} operator[](\type{int} \param{i})}
+    \syntax{const \return{T\&} operator[](\type{int} \param{i}) const}
+    (Variants also accept \type{size\_t}.)
+    Index access: \texttt{0}~$\to$~\texttt{x}, \texttt{1}~$\to$~\texttt{y}, \texttt{2}~$\to$~\texttt{z}.
+
+  \item \syntax{const \return{T} \keyword{n}() const}
+    \syntax{const \return{T} \keyword{t}() const}
+    \syntax{const \return{T} \keyword{s}() const}
+    Aliases for \texttt{x}, \texttt{y}, \texttt{z} using the contact-frame convention:
+    $n$ (normal), $t$ (first tangential), $s$ (second tangential).
+    These read-only accessors make the intent explicit when working with
+    contact or surface frames.
+
+\begin{lstlisting}[style=cppstyle]
+vec3r contact_force(1.2, 0.3, 0.0);
+double normal_force = contact_force.n(); // same as contact_force.x
+\end{lstlisting}
+\end{itemize}
+
+\subsection*{Arithmetic operators}
+
+\begin{itemize}
+  \item \syntax{\return{vec3\&} operator+=(const \type{vec3} \&\param{a})}
+    \syntax{\return{vec3\&} operator-=(const \type{vec3} \&\param{a})}
+    \syntax{\return{vec3\&} operator*=(\type{T} \param{k})}
+    \syntax{\return{vec3\&} operator/=(\type{T} \param{k})}
+    In-place addition, subtraction, scalar multiplication, scalar division.
+    Division computes the inverse once: $k^{-1}$ is multiplied, not divided.
+
+  \item \syntax{friend \return{vec3} operator+(const \type{vec3} \&\param{a}, const \type{vec3} \&\param{b})}
+    \syntax{friend \return{vec3} operator-(const \type{vec3} \&\param{a}, const \type{vec3} \&\param{b})}
+    \syntax{friend \return{vec3} operator-(const \type{vec3} \&\param{a})}
+    Binary addition, subtraction, unary negation.
+
+  \item \syntax{friend \return{vec3} operator*(const \type{vec3} \&\param{a}, \type{T} \param{k})}
+    \syntax{friend \return{vec3} operator*(\type{T} \param{k}, const \type{vec3} \&\param{a})}
+    \syntax{friend \return{vec3} operator/(const \type{vec3} \&\param{a}, \type{T} \param{k})}
+    Scalar multiplication (commutative) and scalar division.
+\end{itemize}
+
+\subsection*{Vector operations}
+
+\begin{itemize}
+  \item \syntax{friend \return{T} operator*(const \type{vec3} \&\param{a}, const \type{vec3} \&\param{b})}
+    \syntax{friend \return{T} \keyword{dot}(const \type{vec3} \&\param{a}, const \type{vec3} \&\param{b})}
+    Dot product: $\mathbf{a} \cdot \mathbf{b} = a_x b_x + a_y b_y + a_z b_z$.
+    Both forms are equivalent; \texttt{dot} is provided for readability.
+
+  \item \syntax{friend \return{vec3<T>} operator\^{}(const \type{vec3<T>} \&\param{a}, const \type{vec3<T>} \&\param{b})}
+    \syntax{friend \return{vec3<T>} \keyword{cross}(const \type{vec3<T>} \&\param{a}, const \type{vec3<T>} \&\param{b})}
+    Cross product $\mathbf{a} \times \mathbf{b}$, perpendicular to both operands (right-hand rule).
+    The \texttt{\textasciicircum} operator overloads bitwise XOR; the named \texttt{cross} is preferred for clarity.
+
+  \item \syntax{friend \return{T} \keyword{norm2}(const \type{vec3} \&\param{a})}
+    Squared length: $\|\mathbf{a}\|^2$.
+
+  \item \syntax{friend \return{T} \keyword{norm}(const \type{vec3} \&\param{a})}
+    \syntax{\return{T} \keyword{length}() const}
+    Euclidean length: $\|\mathbf{a}\|$.
+
+  \item \syntax{\return{T} \keyword{normSup}() const}
+    Sup norm: $\max(|x|,\,|y|,\,|z|)$.
+
+  \item \syntax{\return{T} \keyword{normalize}()}
+    Normalizes the vector in place and returns the original length.
+    No-op if the vector is zero.
+
+  \item \syntax{\return{T} \keyword{normalizeTested}()}
+    Like \texttt{normalize}, but also cleans up near-axis results:
+    if a component reaches exactly $1$ after normalization, the other two
+    are forced to $0$. Useful to avoid tiny floating-point residuals when
+    the vector was nearly aligned with an axis.
+
+  \item \syntax{\return{T} \keyword{normalizeQuotientAlgo}()}
+    Robust normalization using the quotient algorithm (Blinn 1997).
+    Avoids floating-point cancellation for vectors whose dominant
+    component is much larger than the others. Slower than \texttt{normalize}
+    but numerically safer in degenerate cases.
+
+  \item \syntax{\return{vec3} \keyword{normalized}() const}
+    Returns a normalized copy without modifying the vector.
+
+  \item \syntax{\return{vec3} \keyword{normalizedTested}() const}
+    Like \texttt{normalized}, using the tested variant.
+
+  \item \syntax{friend \return{vec3<T>} \keyword{lerp}(\type{double} \param{t}, const \type{vec3<T>} \&\param{a}, const \type{vec3<T>} \&\param{b})}
+    Linear interpolation: $(1-t)\,\mathbf{a} + t\,\mathbf{b}$.
+
+  \item \syntax{friend \return{vec3<T>} \keyword{component\_product}(\ldots)}
+    \syntax{friend \return{vec3<T>} \keyword{component\_min}(\ldots)}
+    \syntax{friend \return{vec3<T>} \keyword{component\_max}(\ldots)}
+    \syntax{friend \return{vec3<T>} \keyword{component\_abs}(\ldots)}
+    Element-wise product, minimum, maximum, and absolute value.
+\end{itemize}
+
+The volume of the parallelepiped formed by three vectors is the scalar triple product \code{a * cross(b, c)}.
+
+\subsection*{Comparison and I/O}
+
+\begin{itemize}
+  \item \syntax{\return{bool} operator==(const \type{vec3<T>} \&\param{other}) const}
+    \syntax{\return{bool} operator!=(const \type{vec3<T>} \&\param{other}) const}
+    Exact equality / inequality on all three components.
+
+  \item \syntax{friend \return{std::ostream\&} operator<<(\type{std::ostream\&}, const \type{vec3} \&)}
+    Writes \texttt{"x y z"} (space-separated) to the stream.
+
+  \item \syntax{friend \return{std::istream\&} operator>>(\type{std::istream\&}, \type{vec3} \&)}
+    Reads three whitespace-separated values into \texttt{x}, \texttt{y}, \texttt{z}.
+\end{itemize}
+
+\subsection*{Type aliases and utilities}
+
+\begin{itemize}
+  \item \texttt{vec3r}~$\equiv$~\texttt{vec3<double>}, \quad
+        \texttt{vec3i}~$\equiv$~\texttt{vec3<int>}, \quad
+        \texttt{vec3ui}~$\equiv$~\texttt{vec3<unsigned int>}, \quad
+        \texttt{vec3b}~$\equiv$~\texttt{vec3<bool>}
+  \item A specialization of \texttt{std::less<vec3<T>>} is provided for use as map/set keys (lexicographic order on $(x, y, z)$).
+\end{itemize}
+
+\example{vec3}
+
+
+% ==============================================================
+\tool{mat4.hpp}{2$\times$2 matrices}
+
+The \texttt{mat4.hpp} header file defines the \texttt{mat4} template class, which represents a 2$\times$2 matrix (4 elements) in row-major order. It is useful for 2D transformations such as rotation, scaling, shearing, and reflection. The elements are named \texttt{xx}, \texttt{xy}, \texttt{yx}, \texttt{yy}, corresponding to the matrix:
+
+\[
+\begin{pmatrix}
+xx & xy \\
+yx & yy
+\end{pmatrix}
+\]
+
+The class has the following member variables and methods:
+
+\begin{itemize}
+\item \syntax{\type{T} \param{xx}, \param{xy}, \param{yx}, \param{yy}}
+  The components of the matrix.
+
+\item \syntax{\keyword{mat4}()}
+  Default constructor. Initializes all components to 0.
+
+\item \syntax{\keyword{mat4}(\type{const T} \param{XX}, \type{const T} \param{XY}, \type{const T} \param{YX}, \type{const T} \param{YY})}
+  Constructs a matrix with the given components.
+
+\item \syntax{\keyword{mat4}(\type{const T} \param{M}[])}
+  Constructs a matrix from an array of components.
+
+\item \syntax{\keyword{mat4}(\type{const mat4} \&\param{M})}
+  Copy constructor.
+
+\item \syntax{\return{mat4} \&operator=(\type{const mat4} \&\param{M})}
+  Copy assignment operator.
+
+\item \syntax{static \return{mat4} \keyword{unit}()}
+  Returns the identity matrix.
+
+\item \syntax{static \return{mat4} \keyword{zero}()}
+  Returns a matrix with all components set to 0.
+
+\item \syntax{static \return{mat4} \keyword{one}()}
+  Returns a matrix with all components set to 1.
+\item \syntax{\return{void} \keyword{reset}()}
+  Sets all components to 0.
+
+\item \syntax{\return{void} \keyword{reset}(\type{const double} \param{val})}
+  Sets all components to the given value.
+
+\item \syntax{\return{void} \keyword{set\_diag}(\type{const double} \param{XX}, \type{const double} \param{YY})}
+  Sets the diagonal components.
+
+\item \syntax{\return{T} \&operator[](\type{int} \param{i})}
+  \syntax{\return{T} \&operator[](\type{size\_t} \param{i})}
+  Index access (const overloads also available).
+
+\item \syntax{\return{T} \&\keyword{at}(\type{int} \param{line}, \type{int} \param{column})}
+  Access by row/column indices (0-based).
+
+\item \syntax{\return{T} *\keyword{c\_mtx}()}
+  Raw pointer to first component.
+
+\item \syntax{\return{void} \keyword{setZero}()}
+  Sets all components to 0.
+
+\item \syntax{\return{void} \keyword{setIdentity}()}
+  Sets to identity matrix.
+
+\item \syntax{\return{mat4} \keyword{transposed}() const}
+  Returns transposed copy.
+
+\item \syntax{\return{void} \keyword{transpose}()}
+  Transposes in place.
+
+\item \syntax{\return{void} \keyword{eigenvalues}(\type{double} \&\param{v1}, \type{double} \&\param{v2}, \type{bool} \&\param{swapped}) const}
+  Computes eigenvalues (symmetric matrices only).
+
+\item \syntax{\return{void} \keyword{eigen}(\type{mat4} \&\param{V}, \type{mat4} \&\param{D}) const}
+  Eigenvalue decomposition of any matrix with real eigenvalues: the eigenvectors are the columns of \param{V},
+  the eigenvalues are on the diagonal of \param{D}.
+
+\item \syntax{\return{int} \keyword{sym\_eigen}(\type{mat4} \&\param{V}, \type{mat4} \&\param{D}) const}
+  Same thing for a symmetric matrix (Jacobi method). Returns the number of rotations, or $-1$ in case of failure.
+
+\item \syntax{\return{bool} \keyword{inverse}()}
+  Inverts in place. Returns \texttt{false}, and changes nothing, if the matrix is singular ($|\det| < 10^{-20}$).
+
+\item \syntax{\return{mat4} \keyword{get\_inverse}() const}
+  Returns the inverse. There is no test here: a singular matrix gives infinite values.
+
+\item \syntax{\return{T} \keyword{normSup}() const}
+  Sup norm of the matrix.
+
+\item \syntax{\return{T} \keyword{det}() const}
+  Determinant.
+
+\item \syntax{\return{T} \keyword{trace}() const}
+  Trace.
+
+\item \syntax{\return{void} \keyword{svd}(\type{mat4} \&\param{U}, \type{mat4} \&\param{S}, \type{mat4} \&\param{V}) const}
+  Singular value decomposition.
+
+\item \syntax{\return{bool} \keyword{square\_root}(\type{mat4} \&\param{SqR}) const}
+  Computes the square root of the matrix. Returns \texttt{false} if the determinant is zero.
+
+\item \syntax{\return{mat4} \&operator+=(\type{const mat4} \&\param{a})}
+  \syntax{\return{mat4} \&operator-=(\type{const mat4} \&\param{a})}
+  \syntax{\return{mat4} \&operator*=(\type{double} \param{k})}
+  \syntax{\return{mat4} \&operator/=(\type{double} \param{k})}
+  In-place operators.
+
+\item \syntax{friend \return{mat4} operator+(\type{const mat4} \&\param{a}, \type{const mat4} \&\param{b})}
+  \syntax{friend \return{mat4} operator-(\type{const mat4} \&\param{a}, \type{const mat4} \&\param{b})}
+  \syntax{friend \return{mat4} operator-(\type{const mat4} \&\param{a})}
+  \syntax{friend \return{mat4} operator*(\type{const mat4} \&\param{a}, \type{double} \param{k})}
+  \syntax{friend \return{mat4} operator*(\type{double} \param{k}, \type{const mat4} \&\param{a})}
+  \syntax{friend \return{mat4} operator/(\type{const mat4} \&\param{a}, \type{double} \param{k})}
+  Arithmetic operators.
+
+\item \syntax{friend \return{vec2r} operator*(\type{const mat4} \&\param{a}, \type{const vec2r} \&\param{b})}
+  \syntax{friend \return{vec2r} operator*(\type{const vec2r} \&\param{b}, \type{const mat4} \&\param{a})}
+  Matrix-vector multiplication.
+
+\item \syntax{friend \return{mat4} operator*(\type{const mat4} \&\param{a}, \type{const mat4} \&\param{b})}
+  Matrix-matrix multiplication.
+
+\item \syntax{friend \return{std::ostream\&} operator<<(\type{std::ostream\&} \param{pStr}, \type{const mat4} \&\param{pV})}
+  \syntax{friend \return{std::istream\&} operator>>(\type{std::istream\&} \param{pStr}, \type{mat4} \&\param{M})}
+  Input/output operators (\texttt{xx xy yx yy}).
+
+\item \syntax{\return{bool} operator==(\type{const mat4} \&\param{other}) const}
+  \syntax{\return{bool} operator!=(\type{const mat4} \&\param{other}) const}
+  Exact comparisons.
+
+\item \syntax{\return{void} \keyword{fancyPrint}(\type{int} \param{opts} = NoOption, \type{int} \param{precision} = 3) const}
+  Pretty-prints the matrix, with the same options as \texttt{mat9}.
+\end{itemize}
+
+\example{mat4}
+
+\subsection*{Predefined type aliases}
+
+\texttt{mat4r} (\texttt{double}),
+\texttt{mat4f} (\texttt{float}),
+\texttt{mat4i} (\texttt{int}),
+\texttt{mat4ui} (\texttt{unsigned int}),
+\texttt{mat4b} (\texttt{bool}).
+
+
+% ==============================================================
+\tool{mat9.hpp}{3$\times$3 matrices}
+
+The \texttt{mat9.hpp} header file defines the \texttt{mat9} template class, which represents a 3$\times$3 matrix (9 elements) in row-major order. It is the cornerstone of 3D transformations and rotations, supporting full linear algebra operations including eigenvalue decomposition, matrix exponential, and covariance analysis. Elements are named by row then column: \texttt{xx}, \texttt{xy}, \texttt{xz} for the first row, \texttt{yx}, \texttt{yy}, \texttt{yz} for the second, and \texttt{zx}, \texttt{zy}, \texttt{zz} for the third. The matrix is structured as:
+
+\[
+\begin{pmatrix}
+xx & xy & xz \\
+yx & yy & yz \\
+zx & zy & zz
+\end{pmatrix}
+\]
+
+The header depends on \texttt{vec3.hpp}.
+
+\subsection*{Member variables}
+
+\begin{itemize}
+\item \syntax{\type{T} \param{xx}, \param{xy}, \param{xz}, \param{yx}, \param{yy}, \param{yz}, \param{zx}, \param{zy}, \param{zz}}
+  The nine elements in row-major order.
+\end{itemize}
+
+\subsection*{Constructors}
+
+\begin{itemize}
+\item \syntax{\keyword{mat9}()}
+  Default constructor. Initializes all elements to zero.
+
+\item \syntax{\keyword{mat9}(\type{T} \param{XX}, \type{T} \param{XY}, \type{T} \param{XZ}, \type{T} \param{YX}, \type{T} \param{YY}, \type{T} \param{YZ}, \type{T} \param{ZX}, \type{T} \param{ZY}, \type{T} \param{ZZ})}
+  Constructs a matrix from nine elements.
+
+\item \syntax{\keyword{mat9}(\type{T} \param{val})}
+  Sets all elements to \param{val}.
+
+\item \syntax{\keyword{mat9}(\type{const vec3<T>} \&\param{col1}, \type{const vec3<T>} \&\param{col2}, \type{const vec3<T>} \&\param{col3})}
+  Constructs from three column vectors.
+
+\item \syntax{\keyword{mat9}(\type{const T} \param{M}[])}
+  Constructs from an array of 9 elements (row-major).
+
+\item \syntax{\keyword{mat9}(\type{const mat9} \&\param{M})}
+  Copy constructor.
+
+\item \syntax{\return{mat9} \&operator=(\type{const mat9} \&\param{M})}
+  Copy assignment operator.
+\end{itemize}
+
+\subsection*{Static factory methods}
+
+\begin{itemize}
+\item \syntax{static \return{mat9} \keyword{zero}()}
+  Returns the 3$\times$3 zero matrix.
+
+\item \syntax{static \return{mat9} \keyword{unit}()}
+  Returns the 3$\times$3 identity matrix.
+
+\item \syntax{static \return{mat9} \keyword{one}()}
+  Returns a matrix with all elements set to 1.
+\end{itemize}
+
+\subsection*{Setters and resets}
+
+\begin{itemize}
+\item \syntax{\return{void} \keyword{set}(\type{T} \param{XX}, \ldots, \type{T} \param{ZZ})}
+  Sets all nine elements individually.
+
+\item \syntax{\return{void} \keyword{set}(\type{const vec3<T>} \&\param{col1}, \type{const vec3<T>} \&\param{col2}, \type{const vec3<T>} \&\param{col3})}
+  Sets columns from three vectors.
+
+\item \syntax{\return{void} \keyword{set\_col}(\type{int} \param{i}, \type{const vec3<T>} \&\param{col})}
+  Sets column \param{i} (0-based) from a vector.
+
+\item \syntax{\return{void} \keyword{set\_diag}(\type{T} \param{XX}, \type{T} \param{YY}, \type{T} \param{ZZ})}
+  Sets diagonal elements only.
+
+\item \syntax{\return{void} \keyword{reset}()}
+  Sets all elements to zero.
+
+\item \syntax{\return{void} \keyword{reset}(\type{T} \param{val})}
+  Sets all elements to \param{val}.
+
+\item \syntax{\return{void} \keyword{setZero}()}
+  Alias for \texttt{reset()}.
+
+\item \syntax{\return{void} \keyword{setIdentity}()}
+  Sets to identity matrix.
+
+\item \syntax{\return{void} \keyword{symmetrize}()}
+  Symmetrizes: $m_{ij} \leftarrow \frac{1}{2}(m_{ij}+m_{ji})$.
+\end{itemize}
+
+\subsection*{Accessors}
+
+\begin{itemize}
+\item \syntax{\return{T} \&operator[](\type{int} \param{i})}
+  \syntax{\return{T} \&operator[](\type{size\_t} \param{i})}
+  Flat 1D index (const overloads available).
+
+\item \syntax{\return{T} \&\keyword{at}(\type{int} \param{line}, \type{int} \param{column})}
+  Access by row/column indices (0-based).
+
+\item \syntax{\return{T} *\keyword{c\_mtx}()}
+  Raw pointer to first element.
+
+\item \syntax{\return{vec3<T>} \keyword{get\_xcol}() const}
+  \syntax{\return{vec3<T>} \keyword{get\_ycol}() const}
+  \syntax{\return{vec3<T>} \keyword{get\_zcol}() const}
+  Returns column as a \type{vec3}.
+
+\item \syntax{\return{vec3<T>} \keyword{get\_col}(\type{int} \param{i}) const}
+  Returns column \param{i} (0-based).
+\end{itemize}
+
+\subsection*{Arithmetic operators}
+
+\begin{itemize}
+\item \syntax{friend \return{mat9} operator+(\ldots)}
+  \syntax{friend \return{mat9} operator-(\ldots)}
+  \syntax{friend \return{mat9} operator-(\ldots)}
+  Element-wise addition, subtraction, negation.
+
+\item \syntax{friend \return{mat9} operator*(\type{const mat9} \&\param{a}, \type{T} \param{k})}
+  \syntax{friend \return{mat9} operator*(\type{T} \param{k}, \type{const mat9} \&\param{a})}
+  Scalar multiplication.
+
+\item \syntax{friend \return{mat9} operator*(\type{const mat9} \&\param{a}, \type{const mat9} \&\param{b})}
+  Matrix-matrix product.
+
+\item \syntax{friend \return{vec3<T>} operator*(\type{const mat9} \&\param{a}, \type{const vec3<T>} \&\param{v})}
+  Matrix-vector product.
+
+\item \syntax{friend \return{mat9} operator/(\type{const mat9} \&\param{a}, \type{T} \param{K})}
+  Scalar division (safe: returns zero if $K=0$).
+
+\item \syntax{\return{void} operator+=(\ldots)}
+  \syntax{\return{void} operator-=(\ldots)}
+  \syntax{\return{void} operator*=(\type{T} \param{k})}
+  \syntax{\return{void} operator/=(\type{T} \param{K})}
+  In-place operators.
+\end{itemize}
+
+\subsection*{Matrix properties}
+
+\begin{itemize}
+\item \syntax{\return{T} \keyword{det}() const}
+  Returns the determinant.
+
+\item \syntax{\return{T} \keyword{trace}() const}
+  Returns the trace (sum of diagonal elements).
+
+\item \syntax{\return{T} \keyword{normSup}() const}
+  Returns the sup norm (maximum absolute element).
+
+\item \syntax{\return{void} \keyword{transpose}()}
+  Transposes in place.
+
+\item \syntax{\return{mat9<T>} \keyword{transposed}() const}
+  Returns transposed copy.
+
+\item \syntax{\return{mat9<T>} \keyword{get\_inverse}() const}
+  Returns the inverse, or the zero matrix if the matrix is singular ($|\det| < 10^{-20}$). Beware of matrices with very small terms.
+
+\item \syntax{\return{mat9} \keyword{exp}(\type{int} \param{nTerms} = 12) const}
+  Matrix exponential, by its series: $\sum_{k=0}^{n} A^k/k!$. The default number of terms is meant for matrices whose norm is not much larger than 1.
+\end{itemize}
+
+\subsection*{Eigenvalue decomposition}
+
+\begin{itemize}
+\item \syntax{\return{int} \keyword{sym\_eigen}(\type{mat9<T>} \&\param{V}, \type{vec3<T>} \&\param{D}) const}
+  Jacobi eigendecomposition (symmetric only). The eigenvectors are the columns of \param{V}. Returns the number of rotations performed, or $-1$ on failure. See section~\ref{sec:legacy} about the results given before December 2026.
+
+\item \syntax{\return{void} \keyword{sorted\_sym\_eigen}(\type{mat9<T>} \&\param{V}, \type{vec3<T>} \&\param{D}) const}
+  Same as \keyword{sym\_eigen}, with eigenvalues sorted descending.
+\end{itemize}
+
+\subsection*{Tensor operations (free functions)}
+
+\begin{itemize}
+\item \syntax{friend \return{double} \keyword{inner\_product}(\type{const mat9} \&\param{a}, \type{const mat9} \&\param{b})}
+  Returns $\mathrm{tr}(\mathbf{A} \cdot \mathbf{B}^T)$.
+
+\item \syntax{friend \return{mat9} \keyword{hadamard\_product}(\type{const mat9} \&\param{a}, \type{const mat9} \&\param{b})}
+  Element-wise (Hadamard) product.
+
+\item \syntax{friend \return{mat9} \keyword{spheric}(\type{const mat9} \&\param{a})}
+  Spherical part: $\frac{\mathrm{tr}(\mathbf{A})}{3}\,\mathbf{I}$.
+
+\item \syntax{friend \return{mat9} \keyword{deviatoric}(\type{const mat9} \&\param{a})}
+  Deviatoric part: $\mathbf{A} - \mathrm{spheric}(\mathbf{A})$.
+
+\item \syntax{template <typename U> \return{mat9<U>} \keyword{dyadic\_product}(\type{const vec3<U>} \&\param{a}, \type{const vec3<U>} \&\param{b})}
+  Outer product: $\mathbf{a} \otimes \mathbf{b}$.
+
+\item \syntax{template <typename T> \return{mat9<T>} \keyword{CovarianceMatrix}(\type{const std::vector<vec3<T>>} \&\param{points})}
+  $\sum_p (\mathbf{x}_p-\bar{\mathbf{x}})\otimes(\mathbf{x}_p-\bar{\mathbf{x}})$ for a point cloud. The sum is not divided by the number of points: do it if you need the variances (the principal directions are the same).
+\end{itemize}
+
+\subsection*{Display}
+
+\begin{itemize}
+\item \syntax{friend \return{std::ostream\&} operator<<(\ldots)}
+  \syntax{friend \return{std::istream\&} operator>>(\ldots)}
+  Stream I/O (space-separated, row-major).
+
+\item \syntax{\return{void} \keyword{fancyPrint}(\type{int} \param{opts} = NoOption, \type{int} \param{precision} = 3) const}
+  Pretty-prints with decorations. Options: \texttt{NoOption}, \texttt{ColoredBrackets}, \texttt{WithSeparators}, \texttt{Compact}, \texttt{Scientific}; they are combined with \texttt{|}, \textit{e.g.}, \code{mat9r::Compact | mat9r::Scientific}.
+\end{itemize}
+
+\example{mat9}
+
+\subsection*{Predefined type aliases}
+\texttt{mat9r} (\texttt{double}),
+\texttt{mat9f} (\texttt{float}),
+\texttt{mat9i} (\texttt{int}),
+\texttt{mat9ui} (\texttt{unsigned int}),
+\texttt{mat9b} (\texttt{bool}).
+
+
+% ==============================================================
+\tool{quat.hpp}{quaternions, for 3D rotations}
+
+The class \texttt{quat} is a quaternion $q = (s, \mathbf{v})$ specialized for rotations. A rotation of angle $\theta$ around the unit vector $\mathbf{n}$ is
+\[ s = \cos(\theta/2), \qquad \mathbf{v} = \sin(\theta/2)\,\mathbf{n}. \]
+Only unit quaternions are rotations: call \texttt{normalize} from time to time when a quaternion is integrated over time.
+
+\begin{itemize}
+\item \syntax{\type{vec3r} \param{v}}
+  \syntax{\type{double} \param{s}}
+  Vector and scalar parts of the quaternion.
+
+\item \syntax{\keyword{quat}()}
+  Default constructor. Identity quaternion, also given by \code{quat::identity()}.
+
+\item \syntax{\keyword{quat}(\type{double} \param{X}, \type{double} \param{Y}, \type{double} \param{Z}, \type{double} \param{S})}
+  Constructs from vector and scalar components.
+
+\item \syntax{\keyword{quat}(\type{const vec3r} \&\param{V}, \type{const double} \param{S})}
+  Constructs from vector and scalar (not axis-angle).
+
+\item \syntax{\keyword{quat}(\type{const quat} \&\param{Q})}
+  Copy constructor.
+
+\item \syntax{\return{quat} \&operator=(\type{const quat} \&\param{Q})}
+  Copy assignment operator.
+\item \syntax{\return{quat} \&operator+=(\type{const quat} \&\param{a})}
+  \syntax{\return{quat} \&operator-=(\type{const quat} \&\param{a})}
+  \syntax{\return{quat} \&operator*=(\type{double} \param{k})}
+  \syntax{\return{quat} \&operator/=(\type{double} \param{k})}
+  In-place operators.
+
+\item \syntax{friend \return{quat} operator*(\type{const quat} \&\param{q1}, \type{const quat} \&\param{q2})}
+  Quaternion multiplication: \param{q2} is applied first, then \param{q1}. There is no multiplication by a number other than \texttt{*=}.
+
+\item \syntax{\return{vec3r} operator*(\type{const vec3r} \&\param{V}) const}
+  Rotates a vector.
+
+\item \syntax{\return{quat} \keyword{dot}(\type{const vec3r} \&\param{omega}) const}
+  Time derivative for an angular velocity \param{omega} expressed in the global frame.
+
+\item \syntax{\return{quat} \keyword{ddot}(\type{const vec3r} \&\param{omega}, \type{const vec3r} \&\param{domega}) const}
+  Second time derivative, \param{domega} being the angular acceleration. See also section~\ref{sec:legacy}.
+
+\item \syntax{\return{void} \keyword{conjugate}()}
+  Conjugate in place.
+
+\item \syntax{\return{quat} \keyword{get\_conjugated}() const}
+  Returns conjugate copy.
+
+\item \syntax{\return{void} \keyword{reset}()}
+  Sets to identity.
+
+\item \syntax{\return{void} \keyword{set\_axis\_angle}(\type{const vec3r} \&\param{V}, \type{double} \param{angle})}
+  Sets from axis-angle. The axis must be a unit vector, the angle is in radians.
+
+\item \syntax{\return{void} \keyword{set}(\type{double} \param{X}, \type{double} \param{Y}, \type{double} \param{Z}, \type{double} \param{S})}
+  Sets the four components. Do not mix it up with \texttt{set\_axis\_angle}.
+
+\item \syntax{\return{double} \keyword{get\_angle}() const}
+  Returns rotation angle.
+
+\item \syntax{\return{double} \keyword{get\_Pitch}() const}
+  \syntax{\return{double} \keyword{get\_Yaw}() const}
+  \syntax{\return{double} \keyword{get\_Roll}() const}
+  Return the rotation angles with respect to the axes $x$, $y$ and $z$, respectively.
+
+\item \syntax{\return{vec3r} \keyword{get\_axis}() const}
+  Returns rotation axis.
+
+\item \syntax{\return{void} \keyword{set\_from\_to}(\type{const vec3r} \&\param{V1}, \type{const vec3r} \&\param{V2})}
+  Sets the rotation that brings \param{V1} onto \param{V2}. Give unit vectors.
+
+\item \syntax{\return{void} \keyword{TwistSwingDecomp}(\type{const vec3r} \&\param{V1}, \type{quat} \&\param{twist}, \type{quat} \&\param{swing}) const}
+  \syntax{\return{void} \keyword{SwingTwistDecomp}(\type{const vec3r} \&\param{V1}, \type{quat} \&\param{swing}, \type{quat} \&\param{twist}) const}
+  Decompose into twist/swing around axis.
+
+\item \syntax{\return{double} \keyword{normalize}()}
+  Normalizes, returns original length.
+
+\item \syntax{\return{void} \keyword{randomize}(\type{bool} \param{seedTime} = false)}
+  \syntax{\return{void} \keyword{randomizeSeed}()}
+  Random orientation. It is fast, but the orientations are \emph{not} uniformly distributed.
+  \texttt{randomizeSeed} uses the clock as a seed.
+
+\item \syntax{\return{void} \keyword{unif\_randomize}(\type{bool} \param{seedTime} = false)}
+  Random orientation with a uniform distribution (Shoemake's method). Prefer this one.
+
+\item \syntax{\return{void} \keyword{get\_rot\_matrix}(\type{double} \param{M}[]) const}
+  \syntax{\return{void} \keyword{get\_rot\_matrix}(\type{mat9r} \&\param{M}) const}
+  Gives the rotation matrix (row by row for the array).
+
+\item \syntax{\return{int} \keyword{set\_rot\_matrix}(\type{const double} \param{m}[])}
+  Sets from a rotation matrix. The returned value (1 to 4) only tells which formula has been used.
+  See also section~\ref{sec:legacy}.
+
+\item \syntax{\return{mat9<double>} \keyword{rotate\_diag\_mat}(\type{const vec3r} \&\param{u}) const}
+  Computes $\mathbf{R}\,\mathrm{diag}(\mathbf{u})\,\mathbf{R}^T$.
+
+\item \syntax{\return{vec3r} \keyword{rotate}(\type{const vec3r} \&\param{u}) const}
+  \syntax{\return{vec3r} \keyword{unrotate}(\type{const vec3r} \&\param{u}) const}
+  Rotates a vector, or applies the inverse rotation. With the orientation \texttt{Q} of a body, \code{Q.unrotate(u)} expresses in the body frame a vector known in the global frame.
+
+\item \syntax{\return{bool} operator==(\type{const quat} \&\param{other}) const}
+  \syntax{\return{bool} operator!=(\type{const quat} \&\param{other}) const}
+  Equality operators.
+
+\item \syntax{friend \return{std::ostream\&} operator<<(\type{std::ostream\&} \param{pStr}, \type{const quat} \&\param{Q})}
+  \syntax{friend \return{std::istream\&} operator>>(\type{std::istream\&} \param{pStr}, \type{quat} \&\param{Q})}
+  Stream I/O operators.
+\end{itemize}
+
+\subsection*{Free function}
+
+\begin{itemize}
+\item \syntax{template <typename floatType> \return{void} \keyword{quat2GLMatrix}(\type{const quat} \&\param{q}, \type{floatType} *\param{pMatrix})}
+  Converts quaternion to 16-element OpenGL column-major matrix.
+\end{itemize}
+
+\example{quat}
+
+
+% ==============================================================
+\tool{transformation.hpp}{a rotation and a translation in one object}
+
+\code{Transformation<T>} holds a 3$\times$4 matrix made of a rotation (or any linear map) and a translation.
+The operations are accumulated as with the old OpenGL matrix stack: each new one is multiplied \emph{on the right}, so the last one added is the first one applied to a point.
+
+\begin{api}
+T xx, xy, xz, tx, yx, yy, yz, ty, zx, zy, zz, tz;          // public members
+
+Transformation &translate(T x, T y, T z);
+Transformation &rotate(T axe_x, T axe_y, T axe_z, T angle); // any axis length, angle in radians
+void apply(vec3<T> &v);                                     // modifies v
+void reset();                                               // identity
+void reset_translation();
+void reset_rotation();
+void print();                                               // as a 4x4 matrix
+friend Transformation operator*(const Transformation &a, const Transformation &b);
+\end{api}
+
+The stream operators \code{<<} and \code{>>} are also defined.
+
+\example{transformation}

@@ -1,0 +1,5 @@
+bold and blue
+INFO: a piece of information
+WARN: something to look at
+1h 6m 40s
+computing 100% [|||||||||||||||||||||||||||||||]

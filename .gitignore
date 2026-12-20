@@ -24,7 +24,7 @@ simple_gui_app
 seeSpheres/seeSpheres
 catch_unit_tests/tests
 doctests/test_app
-doctests/obj/legacy_app
+doctests/obj/
 examples/fmtLog
 examples/termInterf
 examples/termMenu
@@ -49,6 +49,8 @@ doc/*.log
 doc/*.pdf
 doc/*.synctex.gz
 doc/*.toc
+doc/*.out
+doc/snippets/build/
 
 # Generated SVGs (root only)
 /*.svg

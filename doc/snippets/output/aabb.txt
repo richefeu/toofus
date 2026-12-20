@@ -1,0 +1,5 @@
+min = 0 -1 0, max = 1 2 3
+center = 0.5 0.5 1.5, volume = 9
+intersect: false
+intersect with a margin: true
+circumscribed radius in 2D: 2.5

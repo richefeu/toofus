@@ -161,7 +161,7 @@ De 97 à 206 cas de test, plus 5 pour `TOOFUS_LEGACY_NUMERICS` (`doctests/legacy
 doit être la même partout). Les tests exécutent environ 79 % des lignes des headers testés. Vérifiés avec clang, GCC 16 et les « sanitizers » mémoire et comportement indéfini.
 
 Sans test : `glTools` et `glutTools` (OpenGL), `fmtLogger`, `profiler`, `TermMenu` dans un vrai terminal,
-`delaunay2D`, `Levenberg-Marquardt`, et les octrees incomplets cités plus bas.
+`delaunay2D`, `Levenberg-Marquardt`.
 
 Les applications ont seulement été **compilées** (vérification de syntaxe) avec les nouveaux headers, pas exécutées.
 
@@ -182,7 +182,6 @@ Rien n'a été changé pour ces points : il faut choisir le comportement voulu.
 - [ ] **`PeriodicNearestNeighbors::getNeighbors(dmax)`** oublie des voisins si `dmax > 1/gridSize`. Erreur, ou
       recherche sur plus de cellules ?
 - [ ] **`histo::pdfNumBinsRange`** compte les valeurs inférieures à `min` dans la première classe.
-- [ ] **`vectorPolarPlot`** : la « CDF » est une somme cumulée des angles, pas une fréquence cumulée. À revoir.
 
 ### Effets de bord et interface
 - [ ] **`ColorTable`** : le constructeur appelle `srand(1234)`, ce qui réinitialise `rand()` pour toute l'application.
@@ -191,11 +190,21 @@ Rien n'a été changé pour ces points : il faut choisir le comportement voulu.
 - [ ] **`fileTool::GetFileExt("/a.b/fichier")`** renvoie `b/fichier` (la version `cpp20` renvoie une chaîne vide).
 
 ### À finir ou à supprimer
-- [ ] `histo::entropyFisher` renvoie toujours 0.
-- [ ] `linkCells` : `HALF_CONNECTED` n'est pas implémenté.
-- [ ] `proximitySearch/AABB_3D_octree.hpp` et `OBB_3D_octree.hpp` ne compilent pas (`AABB_3D`, `OBB_3D.hpp` absents).
 - [ ] `delaunay2D.hpp` n'inclut pas `<iostream>` : il ne compile pas seul.
 - [ ] `profiler.hpp` : la partie MPI ne compile pas avec `__MPI`.
 - [ ] `DeepNeuralNetwork.hpp` avant C++17 : utilisable dans un seul `.cpp`.
 - [ ] `catch_unit_tests/` : `catch.hpp` ne compile pas sur Mac ARM (instruction x86). Le mettre à jour, ou abandonner
       ces tests au profit de `doctests/` ?
+
+## 5. Fonctions achevées ensuite
+
+- `histo::pdfSpline` (elle était en commentaire) : densité lissée, jamais négative. `histo::entropyFisher` : information
+  de Fisher (1/σ² pour une gaussienne) ; elle renvoyait toujours 0.
+- `NeuralNetwork::backQuery` : recherche des entrées qui donnent les sorties voulues ; renvoie l'écart restant.
+  `invBinary` est aussi corrigée.
+- `vectorPolarPlot` : le tracé change. La densité est maintenant une série de Fourier sur le tour complet ;
+  `polyDegree` est l'ordre de cette série. Échelle automatique ; `getAngles()` et `getPdf()` ajoutés.
+- `proximitySearch/AABB_3D_octree.hpp` et `OBB_3D_octree.hpp` : réécrits (ils ne compilaient pas).
+- `linkCells` : `HALF_CONNECTED_LINKCELLS` fonctionne (elle était ignorée). Même résultat, 1,3 à 2 fois plus vite avec un
+  test de distance, 1,05 à 1,5 fois avec un test d'OBB (un seul thread). Attention : `if (j <= i) continue;` perd alors
+  des paires. `forEachCandidatePair` parcourt les paires correctement quelles que soient les options.

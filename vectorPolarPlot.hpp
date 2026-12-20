@@ -19,14 +19,19 @@
 #include "svgPlot.hpp"
 #include "vec2.hpp"
 
-#include <algorithm>
 #include <cmath>
-#include <numeric>
 #include <string>
 #include <vector>
 
+/// Polar plot of the distribution of the directions of some vectors.
+///
+/// The probability density P(theta), with theta in [0, 2 pi] from the x-axis, is a Fourier series whose coefficients are
+/// the means of cos(n theta) and sin(n theta) over the vectors: it is periodic, and its integral is 1.
+/// The curve is r = P(theta), that is, a circle of radius 1 / (2 pi) when all the directions are equally probable.
 class AngularDistributionPlotter {
 public:
+  /// @param normals    The vectors. Their lengths do not matter, and the null ones are ignored
+  /// @param polyDegree Degree of the trigonometric polynomial (the larger, the more details, and the more noise)
   AngularDistributionPlotter(const std::vector<vec2r> &normals, int polyDegree = 3)
       : normals(normals), polyDegree(polyDegree) {
     calculateAngularPDF();
@@ -34,26 +39,48 @@ public:
 
   void generatePlot(const std::string &filename) {
     SVGPlot plot;
-    plot.width = 400;
-    plot.height = 400;
-    plot.xlabel = "";
-    plot.ylabel = "";
-    plot.xRangeMin = -0.1;
-    plot.xRangeMax = 0.1;
-    plot.yRangeMin = -0.1;
-    plot.yRangeMax = 0.1;
-    plot.xTickInterval = 0.05;  plot.yTickInterval = 0.05;
-    plot.showGrid = true;
-    plot.showBox = true;
+    plot.width      = 400;
+    plot.height     = 400;
+    plot.xlabel     = "";
+    plot.ylabel     = "";
+    plot.showGrid   = true;
+    plot.showBox    = true;
     plot.hasMarkers = false;
 
-    std::vector<double> x,y;
-    for (size_t i = 0 ; i < angles.size();i++) {
-      x.push_back(pdf[i]*cos(angles[i]));
-      y.push_back(pdf[i]*sin(angles[i]));
+    std::vector<double> x, y;
+    double rmax = 0.0;
+    for (size_t i = 0; i < angles.size(); i++) {
+      x.push_back(pdf[i] * cos(angles[i]));
+      y.push_back(pdf[i] * sin(angles[i]));
+      if (pdf[i] > rmax) rmax = pdf[i];
     }
+    if (!(rmax > 0.0)) rmax = 1.0;
+
+    // Same range in both directions, with a round interval (1, 2 or 5 times a power of 10)
+    double tick = std::pow(10.0, std::floor(std::log10(rmax)));
+    if (rmax / tick < 2.0) tick *= 0.5;
+    else if (rmax / tick > 5.0) tick *= 2.0;
+    double range       = tick * std::ceil(1.05 * rmax / tick);
+    plot.xRangeMin     = -range;
+    plot.xRangeMax     = range;
+    plot.yRangeMin     = -range;
+    plot.yRangeMax     = range;
+    plot.xTickInterval = tick;
+    plot.yTickInterval = tick;
+    int precision      = (int)std::ceil(-std::log10(tick) - 1e-9);
+    if (precision < 0) precision = 0;
+    plot.xTicksPrecision = precision;
+    plot.yTicksPrecision = precision;
 
     plot.generate(x, y, filename);
+  }
+
+  /// The angles (one per degree, in radians, from 0 to 2 pi) and the probability densities
+  const std::vector<double> &getAngles() const {
+    return angles;
+  }
+  const std::vector<double> &getPdf() const {
+    return pdf;
   }
 
 private:
@@ -63,97 +90,35 @@ private:
   std::vector<double> pdf;
 
   void calculateAngularPDF() {
-    // 1. Calculate angles for all normals
+    // 1. Angles of the vectors, from -pi to pi
     std::vector<double> allAngles;
     for (const vec2r &normal : normals) {
-      double angle = std::acos(normal * vec2r(0, 1)) * (180.0 / M_PI);
-      allAngles.push_back(angle);
+      if (normal.x != 0.0 || normal.y != 0.0) allAngles.push_back(std::atan2(normal.y, normal.x));
     }
+    if (allAngles.empty()) return;
 
-    // 2. Sort angles in ascending order
-    std::sort(allAngles.begin(), allAngles.end());
-
-    // 3. Calculate CDF of angles
-    int n = static_cast<int>(allAngles.size());
-    std::vector<double> cdf(n);
-    std::partial_sum(allAngles.begin(), allAngles.end(), cdf.begin(), [n](double a, double b) { return a + b / n; });
-
-    // 4. Fit a polynomial to the CDF data
-    std::vector<double> xValues(n);
-    std::iota(xValues.begin(), xValues.end(), 0);
-    std::vector<double> coefficients = fitPolynomial(xValues, cdf, polyDegree);
-
-    // 5. Differentiate the fitted curve to obtain the PDF
-    std::vector<double> polyDerivativeCoefficients;
-    for (size_t i = 1; i < coefficients.size(); ++i) {
-      polyDerivativeCoefficients.push_back(coefficients[i] * i);
-    }
-
-    // Evaluate the PDF at evenly spaced angles
-    double angleStep = 1.0;
-    for (double angle = 0.0; angle <= 180.0; angle += angleStep) {
-      double pdfValue = evaluatePolynomial(angle, polyDerivativeCoefficients);
-      angles.push_back(angle*M_PI/180.0);
-      pdf.push_back(pdfValue);
-    }
-  }
-
-  // Least-squares polynomial fitting (adapted from https://rosettacode.org/wiki/Polynomial_least_squares_fitting#C.2B.2B)
-  std::vector<double> fitPolynomial(const std::vector<double> &x, const std::vector<double> &y, int degree) {
-    int n = static_cast<int>(x.size());
-    std::vector<std::vector<double>> A(degree + 1, std::vector<double>(degree + 1));
-    std::vector<double> b(degree + 1);
-
-    for (int i = 0; i <= degree; ++i) {
-      for (int j = 0; j <= degree; ++j) {
-        for (int k = 0; k < n; ++k) {
-          A[i][j] += std::pow(x[k], i + j);
-        }
-      }
-      for (int k = 0; k < n; ++k) {
-        b[i] += y[k] * std::pow(x[k], i);
+    // 2. Coefficients of the Fourier series
+    const int degree = (polyDegree > 0) ? polyDegree : 0;
+    std::vector<double> a(degree + 1, 0.0), b(degree + 1, 0.0);
+    for (double angle : allAngles) {
+      for (int n = 1; n <= degree; ++n) {
+        a[n] += std::cos(n * angle);
+        b[n] += std::sin(n * angle);
       }
     }
 
-    // Solve linear system using Gaussian elimination
-    for (int i = 0; i <= degree; ++i) {
-      int maxRow = i;
-      for (int j = i + 1; j <= degree; ++j) {
-        if (std::fabs(A[j][i]) > std::fabs(A[maxRow][i])) {
-          maxRow = j;
-        }
+    // 3. Density at evenly spaced angles
+    const double factor = 2.0 / (double)allAngles.size();
+    for (int deg = 0; deg <= 360; ++deg) {
+      double angle = deg * M_PI / 180.0;
+      double sum   = 1.0;
+      for (int n = 1; n <= degree; ++n) {
+        sum += factor * (a[n] * std::cos(n * angle) + b[n] * std::sin(n * angle));
       }
-      std::swap(A[i], A[maxRow]);
-      std::swap(b[i], b[maxRow]);
-
-      for (int j = i + 1; j <= degree; ++j) {
-        double factor = A[j][i] / A[i][i];
-        for (int k = i; k <= degree; ++k) {
-          A[j][k] -= factor * A[i][k];
-        }
-        b[j] -= factor * b[i];
-      }
+      // A truncated series can be slightly negative where there are no vectors
+      angles.push_back(angle);
+      pdf.push_back(sum > 0.0 ? sum / (2.0 * M_PI) : 0.0);
     }
-
-    std::vector<double> coefficients(degree + 1);
-    for (int i = degree; i >= 0; --i) {
-      coefficients[i] = b[i];
-      for (int j = i + 1; j <= degree; ++j) {
-        coefficients[i] -= A[i][j] * coefficients[j];
-      }
-      coefficients[i] /= A[i][i];
-    }
-
-    return coefficients;
-  }
-
-  // Evaluate a polynomial at a given x value
-  double evaluatePolynomial(double x, const std::vector<double> &coefficients) {
-    double result = 0.0;
-    for (int i = static_cast<int>(coefficients.size()) - 1; i >= 0; --i) {
-      result = result * x + coefficients[i];
-    }
-    return result;
   }
 };
 

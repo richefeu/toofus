@@ -1,0 +1,69 @@
+\chapter{Companion projects}
+
+Some folders contain small programs rather than headers. They are independent from each other.
+
+\section{\texttt{seeSpheres}: a viewer for packings of spheres}
+
+It displays a file that contains a sphere on each line (\texttt{x y z r}), such as the ones written by \hpp{geoPack3D.hpp}. It needs \texttt{freeglut}; check the paths in the \texttt{Makefile}.
+\begin{shell}
+cd seeSpheres && make
+./seeSpheres pack.txt
+\end{shell}
+
+\begin{center}\small
+\begin{tabular}{@{}cl@{\qquad}cl@{}}
+\toprule
+\texttt{b} & background & \texttt{l} & bounding boxes\\
+\texttt{c}, \texttt{C} & connection rate & \texttt{t}, \texttt{T} & transparency\\
+\texttt{i} & periodic images & \texttt{=} & fit the view\\
+\texttt{k} & connections & \texttt{q} & quit\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+
+\section{\texttt{toofus-script}: a small scripting language}
+
+This is an experiment for driving a simulation code with a script. The text is cut into words (\code{lexer.hpp}), transformed into a tree (\code{parser.hpp}), and executed (\code{interpreter.hpp}). The file \code{bindings.hpp} connects the language to C++ objects; here, a mock of \texttt{Rockable}.
+
+\begin{shell}
+cd toofus-script && make
+./scriptable test.rk
+\end{shell}
+\begin{shell}
+let pi = 3.14159265;
+print "pi with 2 decimals = {pi:.2f}";
+
+for (let i = 0; i < 3; i = i + 1) {
+  if (i % 2 == 0) { print "{i} is even"; }
+}
+
+fn square(x) { return x * x; }
+let s = square(4);
+print "square: {s}";
+\end{shell}
+The language has variables, conditions, loops, functions and logical operators. What is missing (arrays, mathematical functions, \texttt{break}\ldots) is listed in \code{notes-dev.txt}.
+
+
+\section{\texttt{nano-confedit}: colors for the configuration files}
+
+Syntax highlighting of the files of \texttt{Rockable}, \texttt{SPICE} and \texttt{genesis} in the editor \texttt{nano} (\url{https://www.nano-editor.org/}). Add this line to \code{~/.zshrc} or \code{~/.bashrc}, and set the path to \texttt{nano} in \code{confedit.sh}:
+\begin{shell}
+alias edt="sh ~/toofus/nano-confedit/confedit.sh"
+\end{shell}
+Then, \code{edt conf0} opens the file. The details are in \code{nano-confedit/README.md}. The version of \texttt{nano} provided with macOS is not suitable: install it with \texttt{Homebrew}.
+
+
+\section{\texttt{visualbase}: starting point for a viewer}
+
+A minimal application with a window, a menu and an OpenGL view, based on \texttt{wxWidgets} (\url{https://www.wxwidgets.org/}). The classes \code{GLApp}, \code{GLFrame} and \code{GLCanvas} (\code{visu.hpp}) are made to be copied and completed. \texttt{wxWidgets} has to be compiled with the option \code{--with-opengl}; see \code{visualbase/README.md}.
+
+
+\section{Examples and notes}
+
+\begin{itemize}
+  \item \code{examples/} --- other examples, to be compiled one by one from the root of \texttt{toofus}: \code{g++ -std=c++17 -I. examples/quat1.cpp -o quat1}.
+  \item \code{examples/ModularTransformation/} --- a draft about the transformation of the vectors of a periodic cell.
+  \item \code{notes-geoPack3D/} --- notes about the packings of section~\ref{tool:geoPack3D.hpp}.
+  \item \code{weighted_voro2D/} --- see section~\ref{sec:voro}.
+\end{itemize}

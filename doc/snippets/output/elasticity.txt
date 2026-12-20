@@ -1,0 +1,3 @@
+axial strain   = 0.0005
+lateral strain = -0.00015
+stress         = 1e+08

@@ -1,0 +1,7 @@
+c          = 3 4, length = 5
+a.b        = 0
+a x b      = 12
+angle(a,b) = 1.5708 rad
+unit c     = 0.6 0.8 (was 5 long)
+left turn  = -0 3
+grid(0,0)  = origin

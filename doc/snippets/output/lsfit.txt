@@ -1,0 +1,3 @@
+P = 2, -1.5, residual < 1e-10: yes
+Q = 1.8159, 3.53403
+best function: exponential

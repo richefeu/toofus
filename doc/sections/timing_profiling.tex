@@ -1,0 +1,51 @@
+\chapter{Timing and profiling}
+
+\tool{ExecChrono.hpp}{duration of a part of the code}
+
+\begin{api}
+class ExecChrono {
+  ExecChrono(const char *label = "Measured time");   // the measure starts here
+  void start();                                      // or here
+  void stop();                                       // displays the label and the duration
+};
+\end{api}
+
+
+\tool{PerfTimer.hpp}{durations given as numbers}
+
+\begin{api}
+class PerfTimer {
+  PerfTimer();                                 // the measure starts here
+  void reset();
+  double getElapsedTimeSeconds();
+  double getIntermediateElapsedTimeSeconds();  // and starts a new measure
+};
+\end{api}
+
+\example{timers}
+
+
+\tool{profiler_serial.hpp}{where is the time spent?}
+
+Some \emph{timers} are placed in the functions. They are organized as a tree that follows the calls, and a table is displayed at the end with, for each of them, the number of calls, the total time, the average and the standard deviation.
+
+\begin{api}
+#define ENABLE_PROFILING                       // before the include, or -DENABLE_PROFILING
+#include "profiler_serial.hpp"
+
+INIT_TIMERS();                                 // once, at the beginning of main
+START_TIMER("name");                           // measures up to the end of the block { }
+PRINT_TIMERS("run");                           // at the end: the table, and the file perflog_run.txt
+\end{api}
+
+Without \code{ENABLE_PROFILING}, the macros do nothing, and have no cost: they can stay in the code.
+
+\beware{Only one \texttt{START\_TIMER} can be used in a block. Add braces to measure a part of a function. This version is not made for being called from several threads.}
+
+\example{profiling}
+
+
+\tool{profiler.hpp}{the same for programs with OpenMP}
+
+The macros are the same. The table gives the minimum, mean and maximum durations over the threads. Compile with \texttt{-fopenmp}.
+\beware{Do not include it together with \hpp{profiler_serial.hpp}. The part for MPI (option \code{__MPI}) does not compile at the moment.}

@@ -1,0 +1,4 @@
+error
+blue background
+one of the 256 colors
+forced

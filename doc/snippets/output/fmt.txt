@@ -1,0 +1,5 @@
+42 and text
+   3.142|left    |   right| center 
+42 2a 101010 1.23e+04
+[1, 2, 3]
+conf0012.txt at t = 0.5

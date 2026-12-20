@@ -1,0 +1,5 @@
+252 spheres
+solid fraction       : 0.41768
+coordination number  : 1.99206
+connected components : 1
+radii x 1.09607 -> solid fraction 0.55

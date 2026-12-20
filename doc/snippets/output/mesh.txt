@@ -1,0 +1,6 @@
+320 faces, edge length about 0.275904
+STLmesh
+  Number of vertices  162
+  Number of edges     480
+  Number of triangles 320
+read back: 162 points, 320 triangles, 480 edges

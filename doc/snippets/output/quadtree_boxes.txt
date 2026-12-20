@@ -1,0 +1,2 @@
+3 boxes found
+neighbors of 4: 5 3

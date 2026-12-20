@@ -1,0 +1,2 @@
+7 points in the sphere
+3 of them have an index >= 556

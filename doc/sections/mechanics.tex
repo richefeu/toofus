@@ -1,0 +1,67 @@
+\chapter{Mechanics and control}
+
+\tool{Rigidity.hpp}{stress from strain, isotropic linear elasticity}
+
+\begin{api}
+class Rigidity {
+  Rigidity(double Young, double Poisson);      // the default values are 5e6 and 0.3
+  void set(double Young, double Poisson);
+  mat9r getStress(const mat9r &epsilon);
+  double bigDenum(const mat9r &left, const mat9r &right);  // left : C : right
+  double C1, C2, C3;                           // C1: diagonal, C2: out of the diagonal, C3: shear
+};
+\end{api}
+
+
+\tool{Compliance.hpp}{strain from stress, isotropic linear elasticity}
+
+\begin{api}
+class Compliance {
+  Compliance(double Young, double Poisson);
+  void set(double Young, double Poisson);
+  mat9r getStrain(const mat9r &stress);
+};
+\end{api}
+In both classes, the terms of the strain tensor out of the diagonal are $\varepsilon_{xy}$, not $\gamma_{xy} = 2\varepsilon_{xy}$.
+
+\example{elasticity}
+
+
+\tool{stickBeam.hpp}{internal forces and breakage of a cylindrical beam}
+
+A straight beam along $x$, with a circular cross-section, is loaded by forces applied at nodes. The beam is supposed to be in equilibrium: the reactions of the supports are forces like the others. The nodes have to be added in the order of increasing $x$.
+
+\begin{api}
+struct beam {
+  double radius;
+  void clear();
+  void addNode(double x, double fx, double fy, double fz);
+  void connect();                              // when all the nodes have been added
+  void computeInternalActions();               // normal and shear forces, bending moments
+  void computeNodeStress();                    // stresses at the top, at the bottom, and shear in the middle
+
+  std::vector<bool> getNodeBreakageStatus(double sigmaMax, double tauMax);
+  std::vector<double> getBrokenParts(std::vector<bool> &brk);  // lengths of the parts
+
+  // One value for each element: 'o' is its first node and 'e' its second one
+  std::vector<double> Nxo, Nxe, Vyo, Vye, Vzo, Vze, Mzo, Mze, Myo, Mye;
+  std::vector<double> sigmaSupo, sigmaSupe, sigmaInfo, sigmaInfe, tauMido, tauMide;
+};
+\end{api}
+Only the tensile strength is checked (the positive stresses), as well as the shear strength.
+
+\example{beam}
+
+
+\tool{PIDServoControl.hpp}{proportional--integral--derivative controller}
+
+\begin{api}
+class PIDServoControl {
+  PIDServoControl(double Kp, double Ki, double Kd);
+  double correction(double target, double currentValue, double dt, double min, double max);
+};
+\end{api}
+\texttt{correction} is called at each time step, and returns the command, kept between \texttt{min} and \texttt{max}. One object is needed for each controlled quantity, because it stores the integral and the previous error.
+\beware{The integral keeps growing while the command is saturated, which may cause an overshoot.}
+
+\example{pid}

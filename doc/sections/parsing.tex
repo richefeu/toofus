@@ -1,0 +1,165 @@
+\chapter{Reading data and expressions}
+
+For the standard formats (JSON, TOML) and for the command line, have also a look at the third-party libraries in chapter~\ref{chap:thirdparty}.
+
+\tool{kwParser.hpp}{files made of keywords followed by values}
+
+A small and flexible way to read configuration files: each keyword is associated with a function that reads what follows, in a stream.
+
+\begin{api}
+class kwParser {
+  kwParser(bool Warn = true);                  // display a message for the unknown keywords
+  std::map<std::string, std::function<void(std::istream &)>> kwMap;
+  std::string breakStr;                        // stops the reading, "EOF" by default
+  void addKw(std::string kw, std::function<void(std::istream &)> func);
+
+  void parse(const char *filename);
+  void parse(std::istream &is);
+  void parseString(const char *chain);
+};
+
+__GET__(is, variable)                          // reads a single variable
+__DO__(is) { ... }                             // any code. The variables are captured by reference
+\end{api}
+
+Everything that follows a word starting with \texttt{\#}, \texttt{!} or \texttt{/} is ignored, up to the end of the line. After an unknown keyword, the parser goes on with the next word.
+
+\beware{A path such as \texttt{/home/...} is not taken for a comment when it is read by the function of a keyword; only the places where a keyword is expected are concerned.}
+
+\example{kwparser}
+
+
+\tool{kwParser2.hpp}{same thing, without macros}
+
+It has the same functions. \texttt{\_\_GET\_\_} is replaced by the function \code{kwGet(variable)}, and \texttt{\_\_DO\_\_} by a lambda expression.
+\beware{The class has the same name, \texttt{kwParser}, as the one of \hpp{kwParser.hpp}: choose one of them. With this version, \texttt{addKw} does not replace a keyword that has already been defined.}
+
+\example{kwparser2}
+
+
+\tool{exprParser.hpp}{mathematical expressions}
+
+An expression can be evaluated directly, or compiled and evaluated many times.
+
+\begin{api}
+template <typename T> class exprParser {
+  bool parse(const std::string &expr, T &result);    // false in case of error
+  CompiledExpr compile(const std::string &expr);     // then: if (f) ...  f.eval()
+
+  void addVariable(const std::string &name, T *value);
+  void addConstant(const std::string &name, T value);
+  void removeVariable(const std::string &name);
+  void clear();
+
+  size_t errorPos() const;
+  const std::string &errorMsg() const;
+  void printError(std::ostream &os = std::cerr) const;
+
+  // Reads a number, or an expression between two $. T, int or size_t
+  void getValue(std::istream &is, T &value);
+};
+\end{api}
+
+\begin{itemize}
+  \item Operators: \verb|+ - * / % ^| and comparisons \verb|< > <= >= == !=| (the result is 0 or 1).
+  \item Constants: \texttt{pi}, \texttt{e}, \texttt{phi}.
+  \item Functions: \texttt{sqrt}, \texttt{abs}, \texttt{sin}, \texttt{cos}, \texttt{tan}, \texttt{asin}, \texttt{acos}, \texttt{atan}, \texttt{exp}, \texttt{log}, \texttt{log10}, \texttt{floor}, \texttt{ceil}, \texttt{round}, \texttt{pow}, \texttt{atan2}, \texttt{min}, \texttt{max}, \texttt{fmod}, and \code{if(condition, a, b)}.
+\end{itemize}
+
+\texttt{getValue} is convenient together with \hpp{kwParser.hpp}: the user can write \code{dt $1e-3 / 4$} in a configuration file.
+
+\beware{\code{-2^2} is worth 4 (and not $-4$ as in Python or Fortran): write \code{-(2^2)}. The variables are stored as pointers: they must outlive the parser and the compiled expressions.}
+
+\example{exprparser}
+
+
+\tool{nanoExprParser.hpp}{the first, minimal, version}
+
+Only \texttt{parse}, \texttt{addVariable} and \texttt{addConstant}. It is kept for the programs that already use it. For new programs, prefer \hpp{exprParser.hpp}.
+
+
+\tool{nanoExprParser2.hpp}{an intermediate version}
+
+\texttt{getValue} has been added to the previous version. The functions are \texttt{sqrt}, \texttt{sin}, \texttt{cos}, \texttt{tan}, \texttt{exp}, \texttt{log}, \texttt{log10} and \texttt{pow}.
+\beware{The two versions define the same class name, \texttt{nanoExprParser}. In this second version, an unknown variable is worth 0 \emph{without any error}. See also section~\ref{sec:legacy} about the priority of \texttt{\^{}}.}
+
+
+\tool{config_json.hpp}{minimal JSON files}
+
+For configuration files made of strings, numbers and nested objects.
+
+\begin{api}
+class ConfigJson {
+  ConfigJson(const std::string &filepath);
+  void parseJson(const std::string &filepath);
+  void save(const std::string &filepath);
+  JsonValue &operator[](const std::string &key);     // can be chained: cfg["material"]["kn"]
+
+  // With a default value. T is jsonNumber or std::string
+  template <typename T> T get(const std::string &key, const T defaultReturn = T{0});
+  template <typename T> T get_in(const std::string &key1, const std::string &key2, const T defaultReturn = T{0});
+};
+\end{api}
+A \texttt{jsonNumber} is converted into an \texttt{int} or a \texttt{double}.
+
+\beware{Arrays, booleans and \texttt{null} are not supported. For general JSON files, use \texttt{nlohmann/json}, section~\ref{sec:json}.}
+
+\example{configjson}
+
+
+\tool{ioDataTable.hpp}{columns of numbers in a text file}
+
+\begin{api}
+template <typename T> void loadDataTable(const char *filename, std::vector<std::vector<T>> &DataTable);
+template <typename T> void saveDataTable(const char *filename, std::vector<std::vector<T>> &DataTable);
+\end{api}
+\beware{The first index is the \emph{column}: \code{T[column][line]}. The numbers of columns and lines are displayed on the standard output while loading.}
+
+
+\tool{nextToken.hpp}{words of a text, without the punctuation}
+
+\begin{api}
+class nextToken {
+  nextToken(std::istream &IS);
+  void getNext(std::string &token);            // empty at the end
+  void setTarget(char C);                      // a character to be detected
+  bool reachTarget;                            // has it been met?
+};
+\end{api}
+The spaces and the characters \verb|= ( ) , ; " { } [ ]| separate the words, and are not returned. A text between quotes is a single token.
+
+
+\tool{stringManip.hpp}{strings}
+
+\begin{api}
+void inplaceTrim(std::string &line);                   // remove the spaces at both ends
+std::string readQuotedString(std::istream &is);
+std::string removeAccents(const std::string &str);     // in UTF-8
+std::string normalizeString(const std::string &str);   // lower case, no accent, no hyphen, single spaces
+std::unordered_set<std::string> tokenizeString(const std::string &str);
+bool startsWith(const std::string &word, const std::string &prefix);
+bool match(const std::string &s1, const std::string &s2, int &score); // score: % of words in common
+\end{api}
+
+
+\tool{fileTool.hpp}{files and folders}
+
+\begin{api}
+class fileTool {
+  static bool fileExists(const std::string &fileName);
+  static std::string GetFilePath(const std::string &FileName);  // "run"     for "run/conf12.txt"
+  static std::string GetFileName(const std::string &FileName);  // "conf12", without the extension
+  static std::string GetFileExt(const std::string &FileName);   // "txt"
+  static void create_folder(const std::string &folder);
+  static char separator();                                      // '/' or '\'
+  static bool containsOnlyDigits(const char *str);
+};
+\end{api}
+
+
+\tool{fileTool_cpp20.hpp}{same thing with \texttt{std::filesystem}}
+
+The class \code{fileTool_cpp20} has the same functions. Despite its name, C++17 is enough.
+It is also more reliable for a file without extension in a folder that contains a dot (\code{/a.b/file}).
+
+\example{textfiles}

@@ -14,11 +14,11 @@ $(TEST_EXEC): $(OBJS)
 	$(CXX) $(CXXFLAGS) $^ -o $@
 
 $(OBJDIR)/%.o: %.cpp | $(OBJDIR)
-	$(CXX) $(CXXFLAGS) -c $< -o $@
+	$(CXX) $(CXXFLAGS) -MMD -MP -c $< -o $@
 
 # TOOFUS_LEGACY_NUMERICS has to be tested in a separate program
 $(LEGACY_EXEC): legacy/legacy_test.cpp | $(OBJDIR)
-	$(CXX) $(CXXFLAGS) $< -o $@
+	$(CXX) $(CXXFLAGS) -MMD -MP -MF $@.d $< -o $@
 
 $(OBJDIR):
 	mkdir -p $(OBJDIR)
@@ -29,3 +29,6 @@ run: $(TEST_EXEC) $(LEGACY_EXEC)
 
 clean:
 	rm -rf $(OBJDIR) $(TEST_EXEC)
+
+# A test is compiled again when one of the headers it uses has changed
+-include $(wildcard $(OBJDIR)/*.d)

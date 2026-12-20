@@ -1,0 +1,2 @@
+first loop longer than the second one: yes
+second part: 4e-06s

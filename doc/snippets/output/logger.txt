@@ -1,0 +1,2 @@
+[Info] step 10 over 100
+[Warn] time step reduced to 1.23e-06

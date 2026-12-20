@@ -1,0 +1,5 @@
+Hertz: 1
+harmonic mean: 1.5
+radius: 0.7
+400 300
+3.142;31.42

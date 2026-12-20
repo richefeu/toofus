@@ -1,0 +1,8 @@
+mean stress = 3
+von Mises   = 3.4641
+eigenvalues = 5 3 1
+first axis  = 0 0 1
+M.zz        = 5
+⎡ 2.000   1.000   0.000 ⎤
+⎢ 1.000   2.000   0.000 ⎥
+⎣ 0.000   0.000   5.000 ⎦

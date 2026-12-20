@@ -1,0 +1,140 @@
+\chapter{Getting started}
+
+\section{Setting up}
+
+Installation is simply a matter of copying the directory \texttt{toofus} (or a single \texttt{hpp} file) somewhere on your computer.
+A simple solution to get \texttt{toofus} in your home directory is to copy-paste the following command in a terminal (\texttt{git} needs to be installed):
+\begin{shell}
+cd ~ && git clone https://github.com/richefeu/toofus.git
+\end{shell}
+
+There is nothing to compile and nothing to link: give the path of the folder to the compiler, and include what you need.
+\begin{shell}
+g++ -std=c++17 -I ~/toofus main.cpp -o main
+\end{shell}
+\begin{api}
+#include "vec3.hpp"
+\end{api}
+
+Some headers include others (\textit{e.g.}, \hpp{OBB.hpp} needs \hpp{quat.hpp}, which needs \hpp{vec3.hpp}). If you copy a single file into a project, copy also the ones it includes.
+
+\subsection*{With CMake}
+
+The simplest way is to give the path:
+\begin{shell}
+target_include_directories(myApp PRIVATE ~/toofus)
+\end{shell}
+%
+\texttt{toofus} can also be fetched in the build folder:
+\begin{shell}
+include(FetchContent)
+FetchContent_Declare(
+  toofus
+  GIT_REPOSITORY https://github.com/richefeu/toofus.git
+  GIT_TAG        main   # or the identifier of a commit, for reproducible builds
+)
+FetchContent_GetProperties(toofus)
+if(NOT toofus_POPULATED)
+  FetchContent_Populate(toofus)
+  include_directories(${toofus_SOURCE_DIR})
+endif()
+\end{shell}
+
+\subsection*{C++ standard}
+
+All the examples of this document are compiled in C++17, which is the recommended choice.
+Many headers are fine with C++11, but \hpp{exprParser.hpp}, \hpp{kwParser2.hpp}, \hpp{config_json.hpp}, \hpp{namedParameters.hpp} or \hpp{fileTool_cpp20.hpp}, among others, rely on C++17.
+
+
+\section{How to read this document}
+
+Each chapter is a theme, and each section is a header. A section gives
+\begin{itemize}
+  \item the status of the header (see below),
+  \item the useful part of its interface, as C++ declarations in a shaded box,
+  \item an example, with the result it gives.
+\end{itemize}
+
+The examples are real files, in the folder \code{doc/snippets}. They are compiled and run in order to build this document (\code{make examples} in \code{doc/}), and the outputs are those of this run. They are a good starting point: copy one of them and change it.
+
+The libraries that are not part of \texttt{toofus}, but are provided with it, are presented in chapter~\ref{chap:thirdparty}. An index of all the headers is given in appendix~\ref{chap:index}.
+
+
+\section{Status of the headers}
+
+The first line of each header tells how much you can rely on its interface:
+\begin{api}
+// STATUS: [x] STABLE  [ ] EXPERIMENTAL  [ ] DRAFT
+\end{api}
+\begin{itemize}
+  \item \statusSTABLE{} --- the interface is frozen. Breaking changes are avoided.
+  \item \statusEXPERIMENTAL{} --- usable, but the interface may still change.
+  \item \statusDRAFT{} --- no guarantee on the interface nor the behaviour.
+\end{itemize}
+
+
+\section{Which tool for what?}
+
+\begin{center}\small
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.46\linewidth}>{\raggedright\arraybackslash}p{0.5\linewidth}@{}}
+\toprule
+\textbf{I want to\ldots} & \textbf{Look at}\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+use vectors and small matrices & \hpp{vec2.hpp}, \hpp{vec3.hpp}, \hpp{mat4.hpp}, \hpp{mat9.hpp}\\
+rotate things in 3D & \hpp{quat.hpp}, \hpp{transformation.hpp}\\
+find the pairs of close particles & \hpp{linkCells.hpp} (3D),\newline \hpp{proximitySearch/linkCells2D.hpp} (2D), \hpp{PeriodicNearestNeighbors.hpp}\\
+find the points in a zone & \hpp{quadtree.hpp}, \hpp{octree.hpp}\\
+test the overlap of boxes & \hpp{AABB.hpp}, \hpp{OBB.hpp}, \hpp{OBB_2D.hpp}, \hpp{OBBtree.hpp}\\
+generate an assembly of disks, spheres or boxes & \hpp{geoPack2D.hpp}, \hpp{geoPack3D.hpp}, \hpp{OBBpacker.hpp}\\
+triangulate points, or a polygon & \hpp{delaunay2D.hpp}, \hpp{triangulatePolygon.hpp}\\
+compute a (weighted) Voronoi diagram & \texttt{weighted\_voro2D}, section~\ref{sec:voro}\\
+solve a linear system & \hpp{denseLinearSolver.hpp}, \hpp{sparseLinearSolver.hpp}\\
+fit a function & \hpp{linreg.hpp}, \hpp{polyreg.hpp}, \hpp{fittingTools.hpp}, \hpp{Levenberg-Marquardt.hpp}\\
+minimize a function & \hpp{powell_nr3.hpp}\\
+compute a histogram or a probability density & \hpp{histo.hpp}\\
+compare samples & \hpp{KStest.hpp}, \hpp{anova.hpp}\\
+read an input file made of keywords & \hpp{kwParser.hpp}, \hpp{kwParser2.hpp}\\
+read JSON, TOML or command-line arguments & \texttt{nlohmann/json}, \texttt{toml++} and \texttt{tclap}, chapter~\ref{chap:thirdparty}\\
+let the user write formulas & \hpp{exprParser.hpp}, or \texttt{exprtk} (chapter~\ref{chap:thirdparty})\\
+store parameters for pairs of materials & \hpp{DataTable.hpp}, \hpp{Properties.hpp}\\
+create objects from their names & \hpp{factory.hpp}\\
+know where the time is spent & \hpp{profiler_serial.hpp}, \hpp{profiler.hpp}, \hpp{PerfTimer.hpp}\\
+display messages, progress bars, menus & \hpp{message.hpp}, \hpp{consoleProgressBar.hpp}, \hpp{termMenu.hpp}\\
+make a plot or a drawing without any library & \hpp{svgPlot.hpp}, \hpp{svgtools.hpp}, \hpp{ppm.hpp}\\
+choose colors as a function of a value & \hpp{ColorTable.hpp}\\
+draw in an OpenGL window & \hpp{glTools.hpp}, \hpp{glutTools.hpp}\\
+\end{longtable}
+\end{center}
+
+
+\section{Results obtained before December 2026}
+\label{sec:legacy}
+
+Some computations were wrong and have been corrected in December 2026. The results of a simulation may thus have changed.
+The macro \texttt{TOOFUS\_LEGACY\_NUMERICS} brings the former computations back. It is meant for reproducing the results of an older study, or for checking where a difference comes from; not for new projects.
+
+\begin{center}\small
+\begin{tabular}{@{}p{0.31\linewidth}p{0.63\linewidth}@{}}
+\toprule
+\textbf{Function} & \textbf{Former computation (with the macro)}\\
+\midrule
+\code{quat::set_rot_matrix} & wrong sign of \texttt{s} in one of the 4 cases (the one for which 2 is returned)\\
+\code{quat::ddot} & wrong sign of the term in $\omega^2$ in the scalar part\\
+\code{mat9::sym_eigen} & relative errors up to about $10^{-2}$; matrices with very small terms were not diagonalized\\
+\code{mat4::sym_eigen} & thresholds that depend on the scale of the matrix\\
+\hpp{nanoExprParser2.hpp} & \verb|^| had the same priority as \texttt{*}\\
+\hpp{ElementSelector.hpp} & the origin of the \texttt{GRID} was not accounted for\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Define it for the \emph{whole} application:
+\begin{shell}
+g++ -DTOOFUS_LEGACY_NUMERICS ...
+\end{shell}
+\beware{Never define it in only some of the \texttt{.cpp} files. The functions are \texttt{inline}: if two files of a program see two different versions, the linker silently keeps one of them.}
+
+After an update of \texttt{toofus}, recompile everything: the vectors, matrices, quaternions and boxes are not passed to the functions in the same way as before. The details are in the file \code{REVISION_2026-12.md}.

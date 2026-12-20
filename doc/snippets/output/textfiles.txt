@@ -1,0 +1,6 @@
+ncol = 2
+nlin = 3
+2 columns, the last y is 30
+[pos][1][2][name][two words]
+"some text" elements finis 2d
+run | conf12 | txt

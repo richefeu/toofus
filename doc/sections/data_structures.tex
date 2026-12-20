@@ -1,0 +1,196 @@
+\chapter{Data structures and programming tools}
+
+\tool{DataTable.hpp}{parameters for pairs of groups}
+
+Typically, the friction coefficient between the materials $g_1$ and $g_2$. The tables are symmetric, and their size grows when needed.
+
+\begin{api}
+class DataTable {
+  size_t add(const std::string &name);         // returns the identifier
+  size_t get_id(const std::string &name) const;
+  bool exists(const std::string &name) const;
+
+  size_t set(const std::string &name, size_t g1, size_t g2, double val);
+  void set(size_t id, size_t g1, size_t g2, double val);
+  double get(size_t id, size_t g1, size_t g2) const;
+  bool isDefined(size_t id, size_t g1, size_t g2) const;   // has the value been given?
+
+  void set_ngroup(size_t n);
+  size_t get_ngroup() const;
+  void clear();
+};
+\end{api}
+\beware{\texttt{get} does not check the indices, for speed. \code{get_id} returns 0 for an unknown name: use \texttt{exists} if there is a doubt.}
+
+
+\tool{Properties.hpp}{parameters for single groups}
+
+The same thing with only one group: \code{set(name, g, val)} and \code{get(id, g)}; for example, the density of each material. \texttt{isDefined} and \code{get_ngroup} are not available.
+
+\example{tables}
+
+
+\tool{grid2.hpp}{2D array}
+
+\begin{api}
+template <class T> class grid2 {               // also grid2r, grid2i, grid2ui and grid2b
+  std::vector<T> Data;                         // contiguous, row by row
+  size_t nrows, ncols;
+  grid2(size_t r, size_t c = 1);
+  void resize(size_t r, size_t c = 1);
+  void fill(const T &val = 0);
+  T &operator()(size_t r, size_t c);           // also in a constant version
+};
+\end{api}
+The operators \code{<<} and \code{>>} are defined.
+
+
+\tool{slicedRange.hpp}{division of a range into equal slices}
+
+\begin{api}
+template <typename T> class slicedRange {
+  slicedRange(T Vmin, T Vmax, int N);
+  void set_MinMaxNb(T Vmin, T Vmax, int N);    // same as set
+  void set_MinWidthNb(T Vmin, T W, int N);     // from the width of a slice
+  int getID(T value);                          // negative if the value is out of the range
+  T getStep() const;
+  int getNumberOfSlices() const;
+  T getLeftValue() const;
+  T getRightValue() const;
+};
+\end{api}
+
+
+\tool{fastSort3.hpp}{sorting three values}
+
+\begin{api}
+template <typename T> void fastSort3(T &a0, T &a1, T &a2);   // in increasing order
+template <typename T> void getOrder3(const T a0, const T a1, const T a2, int &i0, int &i1, int &i2);
+\end{api}
+\texttt{getOrder3} gives the order without moving the values.
+
+\example{containers}
+
+
+\tool{ElementSelector.hpp}{selection of elements from a text command}
+
+The same action can be applied to some elements of a system, chosen by the user in a configuration file.
+
+\begin{api}
+template <class T> class ElementSelector {     // T is the type of the system
+  std::function<size_t(T *)> ContainerSize;                     // number of elements
+  std::function<void(T *, size_t, double &, double &)> getXY;   // position of an element
+  std::function<void(T *, size_t id)> actionForId;              // what is done for each selected element
+  std::function<void(T *)> actionForNone;                       // what is done for NONE
+  void execute(T *Obj = nullptr);
+  friend std::istream &operator>>(std::istream &is, ElementSelector &ES);
+};
+\end{api}
+
+\begin{center}\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+\texttt{ID i} & a single element\\
+\texttt{LIST n i1 i2 ... in} & a list of \texttt{n} elements\\
+\texttt{BOX X0 Y0 X1 Y1} & the elements inside a rectangle\\
+\texttt{GRID X0 Y0 LX LY TOL} & the elements near the lines of a grid\\
+\texttt{ALL}, \texttt{NONE} & all the elements, or no element\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\example{elementselector}
+
+
+\tool{factory.hpp}{objects created from a name}
+
+The usual solution when the name of a force law or of a type of body is read in a file. The derived classes are registered, and then created from their names.
+
+\begin{api}
+template <class BaseClass, typename Key = std::string> class Factory {
+  static Factory *Instance();
+  void RegisterFactoryFunction(Key key, std::function<BaseClass *(void)> classFactoryFunction);
+  BaseClass *Create(Key key);                  // to be deleted by you. nullptr if the key is unknown
+};
+
+REGISTRER_BASE_DERIVED(BASE_CLASS, DERIVED_CLASS);   // the key is the name of the derived class
+
+// Alternative: a global variable in the .cpp file of the derived class
+static Registrar<Base, Derived> registrar("key");
+\end{api}
+\beware{A \texttt{Registrar} that belongs to a static library may be ignored by the linker, if nothing else is used in the same file. The macro, called from the main program, does not have this drawback.}
+
+
+\tool{functionDispather.hpp}{functions called from a key}
+
+\begin{api}
+template <typename Key, typename R, typename... Args> class FunctionDispatcher {
+  void register_function(const Key &key, FunctionType func);
+  R call(const Key &key, Args... args);        // throws std::runtime_error if the key is unknown
+};
+\end{api}
+
+
+\tool{classMemberAccessor.hpp}{members of a class accessed from their names}
+
+\begin{api}
+template <class clType> class MemberAccessor {
+  template <typename T> static void registerMember(const std::string &name, T clType::*memberPtr);
+  static bool hasRegistered(const std::string &name);
+  template <typename T> static T get(const std::string &name, const clType &instance);
+  template <typename T> static void set(const std::string &name, clType &instance, T value);
+
+  // In a loop, find the member only once
+  static size_t getOffset(const std::string &name);
+  template <typename T> static T getAtOffset(size_t offset, const clType &instance);
+  template <typename T> static void setAtOffset(size_t offset, clType &instance, T value);
+  static std::type_index getType(const std::string &name);
+};
+\end{api}
+\beware{Nothing is checked: \texttt{T} must be exactly the type of the member, and the name must have been registered. Otherwise the memory is corrupted.}
+
+
+\tool{namedParameters.hpp}{optional named parameters}
+
+\begin{api}
+class NamedParameters {
+  template <typename T> NamedParameters &add(const std::string &name, const T &value);
+  template <typename T> std::optional<T> get(const std::string &name) const;
+  bool has(const std::string &name) const;
+};
+WITH_NP(name)                                  // auto name = NamedParameters {}
+\end{api}
+
+
+\tool{common.hpp}{output settings shared by an application}
+
+\code{CommBox()} gives access to a single object that contains \texttt{sep} (the separator between the columns) and \texttt{precision} (number of digits).
+\begin{api}
+void set_precision(int p);
+void sepFromKeyword(std::string &kw);          // "tab", "semicolon" or "space"
+std::string keywordFromSep();
+\end{api}
+
+\example{patterns}
+
+
+\tool{gitTools.hpp}{version of the sources}
+
+\begin{api}
+class gitTools { static std::string getGitTag(const std::string &folderPath); };
+\end{api}
+It returns the identifier of the current commit, read in the folder \texttt{.git}, or \texttt{"unknown"}. Writing it in the output files is a good habit: it is then possible to know which version gave a result.
+
+
+\tool{stackTracer.hpp}{where did it crash?}
+
+\begin{api}
+class StackTracer {                            // Linux and macOS
+  static void initSignals();                   // print the stack when the program crashes
+  static void initSignals(void (*Handlerfunc)(int));  // with your own function
+  static std::string StackTrace();             // the current stack
+};
+\end{api}
+With Linux, link with \texttt{-rdynamic} to get the names of the functions.
+
+\example{debugging}

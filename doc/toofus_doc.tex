@@ -1,8 +1,85 @@
 \documentclass[a4paper,onecolumn,11pt]{doofus}
 
+% Fonts: the typewriter one (inconsolata) is narrow enough for lines of 120 characters
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[varqu]{zi4}
+\usepackage{microtype}
+\DisableLigatures{family=tt*} % otherwise, -- and << are replaced in the code
+
 \usepackage{tikz}
 \usepackage{tikz-3dplot}
+\usetikzlibrary{calc}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{needspace}
 
+\hypersetup{urlcolor=doofusblue, linkcolor=doofusblue, pdftitle={Reference of toofus}, pdfauthor={Vincent Richefeu}}
+\setlength{\emergencystretch}{4em}
+
+%%% Macros of this document %%%
+
+% Inline code, file names and links to the section of a header
+\DeclareRobustCommand{\code}[1]{\texttt{\detokenize{#1}}} % robust, since it is used in the titles
+\newcommand{\hpp}[1]{\hyperref[tool:\detokenize{#1}]{\texttt{\detokenize{#1}}}}
+
+% The same for a preprocessor directive, without its sharp (\detokenize would double it)
+\DeclareRobustCommand{\directive}[1]{\texttt{\char35\detokenize{#1}}}
+
+% \tool{file.hpp}{short description}: section dedicated to a header of toofus.
+% The status is read in the header itself by make_index.py
+\newcommand{\toolstatus}[1]{\ifcsname status@\detokenize{#1}\endcsname\csname status@\detokenize{#1}\endcsname\else unknown\fi}
+\newcommand{\statusSTABLE}{\textcolor{doofusblue}{\textbf{STABLE}}}
+\newcommand{\statusEXPERIMENTAL}{\textcolor{orange!80!black}{\textbf{EXPERIMENTAL}}}
+\newcommand{\statusDRAFT}{\textcolor{doofusgraylight}{\textbf{DRAFT}}}
+\newcommand{\tool}[2]{%
+  \section[\texorpdfstring{\code{#1}}{\detokenize{#1}}]{\texorpdfstring{\code{#1}}{\detokenize{#1}}\,: #2}%
+  \label{tool:\detokenize{#1}}%
+  \noindent{\small\toolstatus{#1}}\par\smallskip}
+
+% \extlib{name}{version}{include line}{licence}{documentation}: a bundled third-party library
+\newcommand{\extlib}[5]{%
+  \section{\texttt{#1}}%
+  \begin{center}\small\begin{tabular}{@{}>{\bfseries}l@{\quad}>{\raggedright\arraybackslash}p{0.72\linewidth}@{}}
+  \toprule
+  Bundled version & #2\\
+  To be included & #3\\
+  Licence & #4\\
+  Documentation & #5\\
+  \bottomrule
+  \end{tabular}\end{center}}
+
+% Characters that are not ASCII in the listings
+\lstset{literate=
+  {é}{{\'e}}1 {É}{{\'E}}1 {è}{{\`e}}1 {ê}{{\^e}}1 {à}{{\`a}}1 {ô}{{\^o}}1
+  {⎡}{{$\lceil$}}1 {⎢}{{$|$}}1 {⎣}{{$\lfloor$}}1 {⎤}{{$\rceil$}}1 {⎥}{{$|$}}1 {⎦}{{$\rfloor$}}1
+  {┌}{{+}}1 {┐}{{+}}1 {└}{{+}}1 {┘}{{+}}1 {─}{{-}}1 {│}{{|}}1 {├}{{+}}1 {┤}{{+}}1
+  {▶}{{>}}1 {▸}{{>}}1 {•}{{$\bullet$}}1 {◦}{{$\circ$}}1 {●}{{$\bullet$}}1 {○}{{$\circ$}}1 {►}{{>}}1 {—}{{--}}1}
+
+% Interfaces: the public functions, with short comments
+\lstnewenvironment{api}{\lstset{style=cppstyle, numbers=none, columns=fixed, basewidth=0.5em,
+  backgroundcolor=\color{backcolour}, aboveskip=\medskipamount, belowskip=\medskipamount}}{}
+\lstnewenvironment{shell}{\lstset{basicstyle=\ttfamily\footnotesize, columns=fixed, basewidth=0.5em, language=,
+  backgroundcolor=\color{backcolour}}}{}
+
+% \example{name}: snippets/name.cpp, and what it prints
+\newcommand{\examplecode}[1]{%
+  \needspace{6\baselineskip}%
+  \subsection*{Example \normalfont\small(\texttt{\detokenize{snippets/#1.cpp}})}%
+  \lstinputlisting[style=cppstyle, columns=fixed, basewidth=0.5em]{snippets/#1.cpp}}
+\newcommand{\exampleoutput}[1]{%
+  \needspace{5\baselineskip}%
+  \noindent{\small\textit{Output:}}\nopagebreak
+  \lstinputlisting[basicstyle=\ttfamily\footnotesize, columns=fixed, basewidth=0.5em, language=, frame=leftline,
+    framerule=1pt, rulecolor=\color{doofusgraylight}, xleftmargin=1em, aboveskip=2pt, belowskip=\bigskipamount]{snippets/output/#1.txt}}
+\newcommand{\example}[1]{\examplecode{#1}\exampleoutput{#1}}
+
+% Things to be aware of
+\newcommand{\beware}[1]{\par\smallskip\noindent{\color{doofusred}\textbf{Beware.}} #1\par\smallskip}
+
+\input{sections/status}
 
 \title{\texttt{ToOfUs}: \underline{\texttt{To}}ols \underline{\texttt{Of}}ten \underline{\texttt{Us}}ed}
 
@@ -13,23 +90,24 @@
 \doofuslogo{../toofus_logo.png} % Optional, remove or leave empty
 
 
-
 \begin{document}
 
-%\maketitle
 \makedoofustitle
+% one chapter for each theme, one section for each header
+\renewcommand{\thesection}{\thechapter.\arabic{section}}
 
 \begin{abstract}
 \texttt{ToOfUs} brings together a collection of tools in the form of standalone header files that can be included in C++ sources without further complication.
-They are \underline{\textbf{To}}ols that I personnally \underline{\textbf{Of}}ten \underline{\textbf{Us}}ed in my various simulation codes.
+They are \underline{\textbf{To}}ols that I personally \underline{\textbf{Of}}ten \underline{\textbf{Us}}e in my various simulation codes.
 \end{abstract}
 
-\setcounter{tocdepth}{2}
+\setcounter{tocdepth}{1}
+\makeatletter
+\renewcommand*{\l@section}{\@dottedtocline{1}{1.5em}{2.8em}} % room for numbers such as 12.10
+\makeatother
 \tableofcontents
 
-\newpage
-\section{Forewords}
-
+\chapter{Forewords}
 
 \texttt{toofus} is not a full-fledged application or framework, it's simply a collection of C++ code snippets, mostly implemented as standalone header files. Some of these files are entirely my own work, while others reuse or adapt ideas and implementations from existing open-source sources.
 
@@ -41,69 +119,29 @@ You may also notice that naming conventions across the codebase are not entirely
 
 Finally, \texttt{toofus} also includes copies of several header-only libraries that I personally like to use (\textit{e.g.}, \texttt{tclap}, \texttt{nlohmann/json} or \texttt{fmt}). This is again part of the same philosophy: the goal is to develop quickly without constantly managing dependencies or versions. By including selected versions of these libraries directly within \texttt{toofus}, it becomes easier to use them consistently and \textbf{immediately}, providing a simple gateway to reliable, ready-to-use tools for rapid C++ experimentation.
 
+\input{sections/getting_started}
 
-
-
-%%%%%%%%%%%
-%%% SECTION %%%
-\section{Setting up}
-
-%\syntax{\return{double} \keyword{doSomething} (\type{vector double}\param{a})}
-
-
-Installation is simply a matter of copying the directory \texttt{toofus} (or a single \texttt{hpp} file) somewhere on your computer.
-A simple solution to get \texttt{toofus} in your home directory, is to copy-past the following command in a terminal (\texttt{git} needs to be installed)
-%
-\begin{lstlisting}
-cd ~ && git clone https://github.com/richefeu/toofus.git
-\end{lstlisting}
-
-%%%%%%%%%%%
-%%% SECTION %%%
-\section{Access to external header-only libraries}
-
-As mentioned earlier, \texttt{toofus} bundles copies of various header-only libraries that I frequently use. You can easily access them by including the relevant files from the \texttt{toofus/gate/} directory.
-We give here some usage details.
-
-
-\subsection{\texttt{CppConsoleTable}}
-
-\subsection{\texttt{fmt}}
-
-\subsection{\texttt{nlohmann-json}}
-
-\subsection{\texttt{tclap}}
-
-\subsection{\texttt{CImg}}
-
-\subsection{\texttt{exprtk}}
-
-%%%%%%%%%%%
-%%% SECTIONS (include from individual files)
-%%%%%%%%%%%
-
+%%% The tools of toofus %%%
 \input{sections/geometric_algebra}
-
 \input{sections/spatial_search}
-
+\input{sections/packings}
 \input{sections/computational_geometry}
-
 \input{sections/mathematics}
-
+\input{sections/statistics}
+\input{sections/mechanics}
 \input{sections/machine_learning}
-
 \input{sections/parsing}
-
 \input{sections/data_structures}
-
 \input{sections/timing_profiling}
-
 \input{sections/terminal_ui}
-
+\input{sections/visualization_io}
 \input{sections/opengl}
 
-\input{sections/visualization_io}
+%%% What comes from elsewhere %%%
+\input{sections/third_party}
+\input{sections/companions}
 
-\input{sections/miscellaneous}
+\appendix
+\input{sections/appendices}
 
 \end{document}

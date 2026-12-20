@@ -1,0 +1,65 @@
+\chapter{Neural networks}
+
+These two headers are small enough to be read, modified, and embedded in a simulation code. For anything large, use a dedicated library.
+
+\tool{NeuralNetwork.hpp}{one hidden layer}
+
+\begin{api}
+typedef std::vector<double> cvector;
+
+class NeuralNetwork {
+  NeuralNetwork(size_t nbInputs, size_t nbHiddenNodes, size_t nbOutputs, double learnRate,
+                int activatorId = SIGMOID_ACTIVATOR_ID);
+  NeuralNetwork(const char *filename);         // load a network that has been saved
+  void train(cvector &inputs, cvector &targets);
+  void query(cvector &inputs, cvector &outputs); // outputs must already have the right size
+  double backQuery(cvector &outputs, cvector &inputs);  // find inputs that give these outputs
+  void save(const char *filename);
+};
+\end{api}
+
+{\raggedright The activation functions are \code{SIGMOID_ACTIVATOR_ID}, \code{TANH_ACTIVATOR_ID},\code{BINARY_STEP_ACTIVATOR_ID}, \code{IDENTITY_ACTIVATOR_ID} and \code{RELU_ACTIVATOR_ID}.\par}
+With the sigmoid, the outputs are between 0 and 1: scale your data.
+The initial weights are drawn with \texttt{rand}: call \texttt{srand} for other values.
+
+\beware{Prefer the sigmoid. The derivative of the hyperbolic tangent is not applied to the right quantity in this version (see appendix~\ref{chap:limits}).}
+
+\texttt{backQuery} is the inverse of \texttt{query}. There are often many solutions: if \texttt{inputs} already has the right size, the search starts from it; otherwise, from zeros. The returned value is the distance between the wanted outputs and the ones that are obtained. Check that it is small, because some outputs can not be reached (1.5 with a sigmoid, for example).
+
+\example{neural}
+
+
+\tool{DeepNeuralNetwork.hpp}{any number of layers}
+
+\begin{api}
+class DANN {
+  DANN(const std::vector<unsigned> &topology); // neurons in each layer, from the inputs to the outputs
+  void feedForward(const std::vector<double> &inputVals);
+  void getResults(std::vector<double> &resultVals) const;
+  void backProp(const std::vector<double> &targetVals);  // after feedForward
+  double getCurrentError() const;
+  double getRecentAverageError() const;
+  static void setAverageSmoothingFactor(double factor);  // number of steps of this average
+  static void setBias(double value);
+};
+
+class Neuron {                                 // settings shared by all the networks of the program
+  static void setLearningRate(double Eta);     // 0.1 by default
+  static void setMomentum(double Mom);         // 0.5 by default
+  static void setActivation(std::string activationName, int hiddenOrOutput = HIDDEN_LAYERS,
+                            Layer *outputLayer = nullptr);
+  static void setHiddenLayerActivation(std::function<double(double)> func,
+                                       std::function<double(double)> funcDerivative);
+  static void setOutputLayerActivation(std::function<double(double)> func,
+                                       std::function<double(double)> funcDerivative);
+  static void setWeightinitialization(double range, double shift);
+  static void setWeightinitialization(std::string model);  // "unif[0..1]" or "unif[-1..1]"
+};
+\end{api}
+
+The names of the activation functions are \texttt{"ReLU"}, \texttt{"LReLU"}, \texttt{"ELU"}, \texttt{"tanh"}, \texttt{"sigmoid"}, \texttt{"softmax"} (for the output layer, which has to be given: \code{nn.getLastLayer()}) and \texttt{"none"} (identity, for a regression). By default, all the layers use a hyperbolic tangent.
+Choose the weights initialization before the network is created.
+
+\beware{The default hyperbolic tangent and \texttt{"ReLU"}, \texttt{"LReLU"}, \texttt{"none"} are fine. The derivatives of \texttt{"tanh"}, \texttt{"sigmoid"} and \texttt{"ELU"} chosen by their names are not applied to the right quantity (see appendix~\ref{chap:limits}).}
+
+\example{dann}

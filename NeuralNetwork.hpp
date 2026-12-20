@@ -19,6 +19,7 @@
 #ifndef NN_HPP
 #define NN_HPP
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <ctime>
@@ -182,9 +183,9 @@ inline double dBinary(double x) {
   if (fabs(x) < 1.0) return 0.5;
   return 0.0;
 }
-inline double invBinary(double x) {
-  return 0.0;
-} // TODO
+inline double invBinary(double y) {
+  return 2.0 * y - 1.0;
+}
 
 // IDENTITY
 const int IDENTITY_ACTIVATOR_ID = 3;
@@ -370,8 +371,39 @@ public:
     for (size_t i = 0; i < bias_h.size(); i++) { bias_h[i] += grad_ih[i]; }
   }
 
-  void backQuery(cvector &ouputs, cvector &inputs) {
-    // todo
+  /// Find some inputs for which the network gives the wanted outputs.
+  ///
+  /// There may be many solutions, or none. If the vector 'inputs' has the right size, it is the starting point of the
+  /// search (the solution is then usually close to it); otherwise the search starts from zeros. When it fails, some other
+  /// starting points between -1 and 1 are tried.
+  ///
+  /// @param outputs The wanted outputs. They have to be reachable: strictly between 0 and 1 for a sigmoid, for example
+  /// @param inputs  The best inputs that have been found
+  /// @return The distance between the wanted outputs and the ones given by these inputs: check that it is small
+  double backQuery(cvector &outputs, cvector &inputs) {
+    if (outputs.size() != nbOutputs) {
+      std::cerr << "@NeuralNetwork::backQuery, size of output vector doesn't match\n";
+      return -1.0;
+    }
+    if (inputs.size() != nbInputs) inputs.assign(nbInputs, 0.0);
+
+    const double tol      = 1e-10;
+    const int nbTrialsMax = 10;
+    std::mt19937 generator(1); // so that rand() is not modified
+    std::uniform_real_distribution<double> distribution(-1.0, 1.0);
+
+    cvector trial    = inputs;
+    double bestError = -1.0;
+    for (int t = 0; t < nbTrialsMax; t++) {
+      double error = searchInputs(outputs, trial, tol);
+      if (std::isfinite(error) && (bestError < 0.0 || error < bestError)) {
+        bestError = error;
+        inputs    = trial;
+      }
+      if (bestError >= 0.0 && bestError <= tol) break;
+      for (size_t i = 0; i < nbInputs; i++) trial[i] = distribution(generator);
+    }
+    return bestError;
   }
 
   // save the current Neural Network (may be already trained) into a text file
@@ -397,6 +429,110 @@ public:
 
     for (size_t i = 0; i < bias_o.size(); i++) { file << bias_o[i] << '\n'; }
     file << '\n';
+  }
+
+private:
+  // Levenberg-Marquardt method on the inputs, from the given ones. Returns the remaining distance
+  double searchInputs(cvector &targets, cvector &x, double tol) {
+    const int nbIterMax = 200;
+    cvector y(nbOutputs);
+    query(x, y);
+    cvector r    = cvector_substract(targets, y);
+    double error = norm(r);
+    double damp  = 1e-3; // relative to the diagonal terms
+
+    for (int iter = 0; iter < nbIterMax && error > tol; iter++) {
+      // Jacobian matrix dy/dx = D_o * W_ho * D_h * W_ih
+      cvector h = cmatrix_mult(W_ih, x);
+      cvector_add_inplace(h, bias_h);
+      cvector H = h;
+      cvector_map_inplace(H, Activatorfunc);
+      cvector o = cmatrix_mult(W_ho, H);
+      cvector_add_inplace(o, bias_o);
+      cmatrix J = cmatrix_create(nbOutputs, nbInputs);
+      for (size_t k = 0; k < nbHiddenNodes; k++) {
+        double dh = numDerivative(h[k]);
+        if (dh == 0.0) continue;
+        for (size_t i = 0; i < nbOutputs; i++) {
+          double c = W_ho[i][k] * dh;
+          for (size_t j = 0; j < nbInputs; j++) J[i][j] += c * W_ih[k][j];
+        }
+      }
+      for (size_t i = 0; i < nbOutputs; i++) {
+        double d = numDerivative(o[i]);
+        for (size_t j = 0; j < nbInputs; j++) J[i][j] *= d;
+      }
+
+      // Smallest step dx = J^T z, with (J J^T + lambda I) z = r
+      cmatrix JJt = cmatrix_create(nbOutputs, nbOutputs);
+      double diag = 0.0;
+      for (size_t i = 0; i < nbOutputs; i++) {
+        for (size_t k = 0; k < nbOutputs; k++) {
+          for (size_t j = 0; j < nbInputs; j++) JJt[i][k] += J[i][j] * J[k][j];
+        }
+        if (JJt[i][i] > diag) diag = JJt[i][i];
+      }
+      if (!(diag > 0.0)) return error; // flat zone: no direction to follow
+
+      bool improved = false;
+      while (!improved && damp < 1e12) {
+        cmatrix A = JJt;
+        for (size_t i = 0; i < nbOutputs; i++) A[i][i] += damp * diag;
+        cvector z    = solveSPD(A, r);
+        cvector xnew = x;
+        for (size_t i = 0; i < nbOutputs; i++) {
+          for (size_t j = 0; j < nbInputs; j++) xnew[j] += J[i][j] * z[i];
+        }
+        query(xnew, y);
+        cvector rnew    = cvector_substract(targets, y);
+        double newError = norm(rnew);
+        if (newError < error) {
+          improved = true;
+          x        = xnew;
+          r        = rnew;
+          error    = newError;
+          damp     = std::max(0.1 * damp, 1e-14);
+        } else {
+          damp *= 10.0;
+        }
+      }
+      if (!improved) return error;
+    }
+    return error;
+  }
+
+  static double norm(const cvector &v) {
+    double sum = 0.0;
+    for (size_t i = 0; i < v.size(); i++) sum += v[i] * v[i];
+    return sqrt(sum);
+  }
+
+  // dActivatorfunc expects a value that is already activated for some functions, but not for the others
+  double numDerivative(double v) const {
+    const double eps = 1e-6;
+    return (Activatorfunc(v + eps) - Activatorfunc(v - eps)) / (2.0 * eps);
+  }
+
+  // Cholesky method, for a symmetric positive definite matrix
+  static cvector solveSPD(cmatrix &A, cvector b) {
+    const size_t n = b.size();
+    for (size_t j = 0; j < n; j++) {
+      for (size_t k = 0; k < j; k++) A[j][j] -= A[j][k] * A[j][k];
+      A[j][j] = sqrt(A[j][j]);
+      for (size_t i = j + 1; i < n; i++) {
+        for (size_t k = 0; k < j; k++) A[i][j] -= A[i][k] * A[j][k];
+        A[i][j] /= A[j][j];
+      }
+    }
+    for (size_t i = 0; i < n; i++) {
+      for (size_t k = 0; k < i; k++) b[i] -= A[i][k] * b[k];
+      b[i] /= A[i][i];
+    }
+    for (size_t i = n; i-- > 0;) {
+      for (size_t k = i + 1; k < n; k++) b[i] -= A[k][i] * b[k];
+      b[i] /= A[i][i];
+    }
+    return b;
   }
 };
 

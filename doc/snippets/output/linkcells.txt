@@ -1,0 +1,2 @@
+cells: 10 10 10
+1822 and 1822 pairs, 1822 with a double loop

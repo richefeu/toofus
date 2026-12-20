@@ -1,0 +1,4 @@
+cubes touched by the probe: 2 3
+cube 8 touches shifted cube 0
+cube 9 touches shifted cube 0
+cube 9 touches shifted cube 1

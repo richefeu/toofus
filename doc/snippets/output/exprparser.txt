@@ -1,0 +1,6 @@
+r = 3e+06
+f(-1) = 0
+f(0) = 0
+f(1) = 1
+error at 9: expected number
+1.5 6.28319

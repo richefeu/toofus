@@ -1,0 +1,74 @@
+\chapter{OpenGL}
+
+These headers make small viewers easy to write, with the ``old'' OpenGL (\code{glBegin}\ldots\code{glEnd}) and \texttt{freeglut} (\url{https://freeglut.sourceforge.net/}).
+
+\tool{glTools.hpp}{shapes, texts and color bars}
+
+\begin{api}
+class glShape {
+  static void sphere(float radius, int ndiv);  // at the origin; ndiv: number of subdivisions
+  static void arrow(const vec3r &orig, const vec3r &arrow, double arrowSize = -1.0, double arrowAngle = 0.7);
+  static void tube(const vec3r &orig, const vec3r &arrow, double diam);
+  static void triangle(vec3r &A, vec3r &B, vec3r &C, vec3r &NA, vec3r &NB, vec3r &NC);  // with normals
+  static void frame(const vec3r &pos, double lx = 1.0, double ly = 1.0, double lz = 1.0);
+  static void obb(OBB &obb, GLfloat LW = 1.0f);
+};
+
+class glTools {                                // the default is a blue-to-white gradient
+  static void clearBackground(bool grad, int bottomRed = 135, int bottomGreen = 206, int bottomBlue = 250,
+                              int topRed = 255, int topGreen = 255, int topBlue = 255);
+};
+
+class switch2D {                               // between go and back, the coordinates are pixels
+  static void go(int w, int h);
+  static void back();
+};
+
+class glText {
+  static void init();                          // once, when the window has been created
+  static void print(int x, int y, const char *fmt, ...);                 // as printf
+  static void print(GLfloat x, GLfloat y, GLfloat z, const char *fmt, ...);
+};
+
+class glTextZone {                             // the last lines of text, at the bottom of the window
+  glTextZone(int *W, int *H);                  // pointers to the size of the window
+  void addLine(const char *fmt, ...);
+  void draw();
+  void increase_nbLine();
+  void decrease_nbLine();
+  void reset();
+};
+
+class glColorBar {
+  void setPos(int x, int y);
+  void setSize(int w, int h);
+  void setTitle(const char *t);
+  void show(int W, int H, ColorTable &ct);
+};
+\end{api}
+
+\beware{Include the header of OpenGL or GLUT \emph{before} this one, which does not do it. The header contains some global variables: if it is included in several \texttt{.cpp} files, define \code{GLTOOLS_NO_IMPLEMENTATION} in all of them but one.}
+
+
+\tool{glutTools.hpp}{a text field in a GLUT window}
+
+\begin{api}
+class glInputBox {
+  glInputBox(int *W, int *H);
+  void start(const std::string &prompt, std::function<void()> callback);  // callback: for the key Enter
+  void keyboard(unsigned char key);            // to be called by your own functions,
+  void specialKeyboard(int key);               // as long as inputMode is true
+  void render();
+  bool inputMode;
+  std::string inputText;                       // what has been typed
+};
+\end{api}
+
+\subsection*{Compilation}
+\begin{shell}
+g++ -std=c++17 -I ~/toofus viewer.cpp -o viewer -lglut -lGLU -lGL              # Linux
+g++ -std=c++17 -I ~/toofus viewer.cpp -o viewer $(pkg-config --cflags --libs glut) \
+    -framework OpenGL                                                          # macOS, with freeglut
+\end{shell}
+
+\examplecode{gl_scene}

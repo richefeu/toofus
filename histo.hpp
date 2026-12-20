@@ -80,12 +80,19 @@ public:
     return -S;
   }
 
+  /// Fisher information: \int (P')^2 / P dx, computed as 4 \int (d sqrt(P) / dx)^2 dx (no division by P).
+  /// The larger, the sharper the distribution; it is 1 / sigma^2 for a Gaussian.
+  /// @remark It makes sense for probability densities only (pdf...). Because of the derivative, it is sensitive to the
+  ///         noise: use smooth data (pdfSpline), or few bins with many values in each of them
   double entropyFisher() {
     double S = 0.0;
-    for (size_t i = 0; i < data.size(); i++) {
-      // TODO
+    for (size_t i = 1; i < data.size(); i++) {
+      double dx = data[i].X - data[i - 1].X;
+      if (!(dx > 0.0) || !(data[i].ProbDensity >= 0.0) || !(data[i - 1].ProbDensity >= 0.0)) continue;
+      double dq = sqrt(data[i].ProbDensity) - sqrt(data[i - 1].ProbDensity);
+      S += dq * dq / dx;
     }
-    return S;
+    return 4.0 * S;
   }
 
   void save(const char *name) {
@@ -200,25 +207,82 @@ public:
     getSlineCurve(deriv, xs, ys, 10);
   }
 
-  /*
-  static histo pdfSpline(std::vector<double> &value, int nbPoints = 30) {
+  /// Smooth probability density: the cumulative distribution is interpolated by a cubic spline, which is derived.
+  ///
+  /// The spline passes through nbKnots + 1 points with the same number of values between them. Its slopes are limited
+  /// (Fritsch and Carlson, 1980) so that it never decreases: contrary to pdfNumBinsSpline, the density can not be
+  /// negative and there are no waves.
+  ///
+  /// @param value    The values (they get sorted)
+  /// @param nbPoints Number of bars of the result. Their height is the mean density over their width, and the area is 1
+  /// @param nbKnots  Number of intervals of the spline (the fewer, the smoother). 0 means the cubic root of the number
+  ///                 of values
+  static histo pdfSpline(std::vector<double> &value, size_t nbPoints = 30, size_t nbKnots = 0) {
+    histo H;
+    if (value.empty() || nbPoints == 0) return H;
     std::sort(value.begin(), value.end());
-    std::vector<double> xcdf, ycdf;
-    //double deltax = (value.back() - value.front()) / (double)nbSlices;
-    for (size_t i = 0; i < value.size(); i++) {
-      double pval = i / (double)value.size();
-      double xval = value[i];
-      xcdf.push_back(xval);
-      ycdf.push_back(pval);
+    H.min = value.front();
+    H.max = value.back();
+    if (!(H.max > H.min)) return H; // all the values are the same: there is no density
+
+    const size_t last = value.size() - 1;
+    if (nbKnots == 0) nbKnots = std::max((size_t)4, (size_t)std::lround(std::cbrt((double)value.size())));
+    if (nbKnots > last) nbKnots = last;
+
+    // Knots of the cumulative distribution
+    std::vector<double> x, F;
+    for (size_t k = 0; k <= nbKnots; k++) {
+      size_t i = (size_t)std::lround((double)k * (double)last / (double)nbKnots);
+      double p = (double)i / (double)last;
+      if (!x.empty() && !(value[i] > x.back())) { // same value repeated many times
+        if (x.size() > 1) F.back() = p;
+        continue;
+      }
+      x.push_back(value[i]);
+      F.push_back(p);
+    }
+    F.back() = 1.0;
+
+    // Slopes at the knots
+    const size_t n = x.size() - 1; // number of intervals, at least 1
+    std::vector<double> secant(n), slope(n + 1);
+    for (size_t i = 0; i < n; i++) secant[i] = (F[i + 1] - F[i]) / (x[i + 1] - x[i]);
+    if (n == 1) {
+      slope[0] = slope[1] = secant[0];
+    } else {
+      for (size_t i = 1; i < n; i++) {
+        double h0 = x[i] - x[i - 1], h1 = x[i + 1] - x[i];
+        slope[i] = (h1 * secant[i - 1] + h0 * secant[i]) / (h0 + h1);
+        slope[i] = std::min(slope[i], 3.0 * std::min(secant[i - 1], secant[i]));
+      }
+      slope[0] = std::min(std::max(1.5 * secant[0] - 0.5 * slope[1], 0.0), 3.0 * secant[0]);
+      slope[n] = std::min(std::max(1.5 * secant[n - 1] - 0.5 * slope[n - 1], 0.0), 3.0 * secant[n - 1]);
     }
 
-    std::vector<SplineSet> cs = spline(xcdf, ycdf);
-    std::vector<SplineSet> deriv;
-    derivSpline(cs, deriv);
-    std::vector<double> xs, ys;
-    getSlineCurve(deriv, xs, ys, 10);
+    // Mean density in each bar, from the increments of the spline
+    size_t i        = 0;
+    double binWidth = (H.max - H.min) / (double)nbPoints;
+    double F0       = 0.0;
+    for (size_t b = 0; b < nbPoints; b++) {
+      double F1 = 1.0;
+      if (b + 1 < nbPoints) {
+        double xr = H.min + (double)(b + 1) * binWidth;
+        while (i + 1 < n && xr > x[i + 1]) ++i;
+        double h = x[i + 1] - x[i];
+        double s = (xr - x[i]) / h;
+        double r = 1.0 - s;
+        F1 = F[i] * (1.0 + 2.0 * s) * r * r + h * slope[i] * s * r * r + F[i + 1] * s * s * (3.0 - 2.0 * s) -
+             h * slope[i + 1] * s * s * r;
+      }
+      bar B;
+      B.X           = H.min + ((double)b + 0.5) * binWidth;
+      B.Width       = binWidth;
+      B.ProbDensity = std::max(F1 - F0, 0.0) / binWidth;
+      H.data.push_back(B);
+      F0 = F1;
+    }
+    return H;
   }
-  */
 
   static histo pdfNumBinsRange(std::vector<double> &value, size_t nbins, double min, double max) {
     histo H(nbins);

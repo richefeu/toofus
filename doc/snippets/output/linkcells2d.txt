@@ -1,0 +1,2 @@
+92 pairs of disks with a gap smaller than 0.1
+100 cells, at most 5 disks in a cell

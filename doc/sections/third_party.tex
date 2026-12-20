@@ -1,0 +1,196 @@
+\chapter{Third-party libraries}
+\label{chap:thirdparty}
+
+The folder \code{toofus-gate} contains copies of header-only libraries written by others. They are there for convenience: when \texttt{toofus} is installed, they are available as well, always in the same version.
+All the lines given below suppose that the folder \texttt{toofus} is in the include path.
+
+This chapter only shows the first steps with each of them. Their official documentations are much more complete, and they are the reference. Mind that they describe the latest version, which may be more recent than the copy.
+
+\beware{These libraries have their own authors and licences, which apply if you distribute a program that uses them. Please cite and credit them, not \texttt{toofus}.}
+
+\begin{center}\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{For\ldots} & \textbf{Libraries}\\
+\midrule
+the command line and the files & \texttt{tclap}, \texttt{nlohmann/json}, \texttt{toml++}\\
+the texts & \texttt{fmt}\\
+mathematics & \texttt{exprtk}, \texttt{glm}\\
+images & \texttt{CImg}, \texttt{stb}\\
+the terminal & \texttt{termcolor}, \texttt{indicators}, \texttt{tabulate}, \texttt{TextTable}, \texttt{CppConsoleTable}, \texttt{tuix}\\
+unit tests & \texttt{doctest}, \texttt{Catch2}\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+
+\extlib{tclap}{no number in the files}{\directive{include "toofus-gate/tclap/CmdLine.h"}}{MIT}%
+  {\url{https://tclap.sourceforge.net/} (manual: \url{https://tclap.sourceforge.net/manual.html})}
+
+\emph{Templatized C++ Command Line Parser} reads the arguments given in the command line, checks them, and writes the help.
+
+\begin{center}\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+\code{TCLAP::ValueArg<T>} & an option with a value: \code{-n 10} or \code{--name 10}\\
+\code{TCLAP::MultiArg<T>} & the same, which can be repeated\\
+\code{TCLAP::SwitchArg} & an option without value\\
+\code{TCLAP::UnlabeledValueArg<T>} & a value without option, such as the name of a file\\
+\code{TCLAP::UnlabeledMultiArg<T>} & all the remaining values\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The example is run with \code{--name toofus -i 1 -i 2 --verbose}.
+\example{tclap}
+
+
+\extlib{nlohmann/json}{3.12.0}{\directive{include "toofus-gate/nlohmann/json.hpp"}}{MIT}%
+  {\url{https://json.nlohmann.me/} and \url{https://github.com/nlohmann/json}}
+\label{sec:json}
+
+JSON values are used nearly as in Python. They are converted from and to the types of C++, including the containers of the standard library. For your own types, write two functions \code{to_json} and \code{from_json}, or use the macro \code{NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE}.
+
+This header is long to compile: do not include it in your own headers.
+
+\example{json}
+
+
+\extlib{toml++}{3.4.0}{\directive{include "toofus-gate/toml++/toml.hpp"}}{MIT}%
+  {\url{https://marzer.github.io/tomlplusplus/}}
+
+TOML is a good format for configuration files written by hand: it is easier to read than JSON, and accepts comments. The format itself is described at \url{https://toml.io/}.
+
+\example{toml}
+
+
+\extlib{fmt}{12.0.0}{\directive{define FMT_HEADER_ONLY}, then \directive{include "toofus-gate/fmt/include/fmt/format.h"}}{MIT}%
+  {\url{https://fmt.dev/12.0/}}
+\label{sec:fmt}
+
+Formatted texts with the syntax of Python, checked at compile time. \texttt{fmt} is at the origin of \code{std::format} (C++20) and \code{std::print} (C++23).
+Other headers of the same folder are useful: \code{ranges.h} (containers), \code{color.h} (colors in a terminal), \code{chrono.h} (dates and durations), \code{ostream.h} (types that have an operator \code{<<}).
+
+\beware{Without \code{FMT_HEADER_ONLY}, the library would have to be compiled and linked. Define it before the first include of \texttt{fmt}, or in the command line.}
+
+\example{fmt}
+
+
+\extlib{exprtk}{20240101}{\directive{include "toofus-gate/exprtk/exprtk.hpp"}}{MIT}%
+  {\url{https://www.partow.net/programming/exprtk/}, and the file \code{toofus-gate/exprtk/readme.txt}}
+
+\emph{C++ Mathematical Expression Toolkit Library}: compared to \hpp{exprParser.hpp}, it adds vectors, strings, loops, conditions, user-defined functions and many optimizations. Some examples are given in the same folder (\code{exprtk_simple_example_01.cpp}\ldots).
+
+Its compilation is very long and needs a lot of memory: put it alone in a \texttt{.cpp} file. For simple formulas, \hpp{exprParser.hpp} is enough.
+
+\example{exprtk}
+
+
+\extlib{glm}{1.1.0}{\directive{include "toofus-gate/glm/glm.hpp"}}{The Happy Bunny License, or MIT}%
+  {\url{https://github.com/g-truc/glm}}
+
+\emph{OpenGL Mathematics}: vectors and matrices with the same names and conventions as in the shaders (GLSL). It is the natural companion of the modern OpenGL. For simulations, the types of \texttt{toofus} are recommended.
+
+\beware{The matrices are stored column by column, the angles are in radians, and \code{glm::vec3} contains \texttt{float} (\code{glm::dvec3} contains \texttt{double}).}
+
+\example{glm}
+
+
+\extlib{CImg}{3.7.2}{\directive{include "toofus-gate/CImg/CImg.h"}}{CeCILL-C or CeCILL (provided in the folder)}%
+  {\url{https://cimg.eu/} (reference: \url{https://cimg.eu/reference/})}
+
+Image processing: reading, writing, filters, transformations, drawings, plots and windows. An image has 4 dimensions: width, height, depth, and channels.
+
+Some options have to be defined before the include:
+\begin{itemize}
+  \item \directive{define cimg_display 0} --- no window, and then no library to be linked. Otherwise, \texttt{X11} is needed (\texttt{-lX11 -lpthread});
+  \item \directive{define cimg_use_png} (or \code{cimg_use_jpeg}, \code{cimg_use_tiff}) --- uses \texttt{libpng}, to be linked with \texttt{-lpng -lz}. Without it, \texttt{CImg} tries to call \texttt{ImageMagick} for these formats. The formats \texttt{bmp} and \texttt{ppm} do not need anything.
+\end{itemize}
+
+\example{cimg}
+
+
+\extlib{stb}{\texttt{stb\_image} 2.30, \texttt{stb\_image\_write} 1.16}%
+  {\directive{include "toofus-gate/stb/stb_image.h"} and \directive{include "toofus-gate/stb/stb_image_write.h"}}%
+  {MIT or public domain}{\url{https://github.com/nothings/stb}, and the comments at the beginning of the files}
+
+The lightest way to read (\texttt{png}, \texttt{jpg}, \texttt{bmp}, \texttt{tga}\ldots) and write (\texttt{png}, \texttt{jpg}, \texttt{bmp}, \texttt{tga}) images, for textures or screenshots.
+
+\beware{The macros \code{STB_IMAGE_IMPLEMENTATION} and \code{STB_IMAGE_WRITE_IMPLEMENTATION} must be defined in \emph{one} \texttt{.cpp} file only. With OpenGL, the first line is at the bottom: call \code{stbi_flip_vertically_on_write(1)}.}
+
+\example{stb}
+
+
+\extlib{termcolor}{no number in the files}{\directive{include "toofus-gate/termcolor/termcolor.hpp"}}{BSD}%
+  {\url{https://termcolor.readthedocs.io/} and \url{https://github.com/ikalnytskyi/termcolor}}
+\label{sec:terminal}
+
+Colors in \code{std::cout} and \code{std::cerr}: \code{red}, \code{bright_red}, \code{on_red} (background)\ldots, 256 colors (\code{color<208>}) and true colors (\code{color<255, 128, 0>}). Unlike \hpp{message.hpp}, it also works with the Windows console, and the codes are not written in the files.
+
+\examplecode{termcolor}
+
+
+\extlib{indicators}{no number in the files}{\directive{include "toofus-gate/indicators/indicators.hpp"}}{MIT}%
+  {\url{https://github.com/p-ranav/indicators}}
+
+Progress bars with colors and durations, several bars at the same time (\code{MultiProgress}, \code{DynamicProgress}), bars made of blocks (\code{BlockProgressBar}), and spinners (\code{ProgressSpinner}). They can be updated from several threads. With Linux, link with \texttt{-pthread}.
+
+\examplecode{indicators}
+\noindent During the computation, the bar looks like this:
+\begin{shell}
+[===================>                    ] [00m:03s<00m:03s] computing
+\end{shell}
+
+
+\section{Tables in a terminal: \texttt{tabulate}, \texttt{TextTable}, \texttt{CppConsoleTable}}
+
+\begin{center}\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.75\linewidth}@{}}
+\toprule
+\textbf{\texttt{tabulate}} & \directive{include "tabulate/tabulate.hpp"} (in its own folder)\\
+& \url{https://github.com/p-ranav/tabulate} --- MIT\\
+& The most complete: colors, alignments, nested tables, exports in Markdown and \LaTeX.\\
+\midrule
+\textbf{\texttt{TextTable}} & \directive{include "toofus-gate/TextTable/TextTable.hpp"}\\
+& \url{https://github.com/haarcuba/cpp-text-table} --- licence: see the repository\\
+& The simplest one.\\
+\midrule
+\textbf{\texttt{CppConsoleTable}} & \directive{include "toofus-gate/CppConsoleTable/CppConsoleTable.hpp"}\\
+& \url{https://github.com/DenisSamilton/CppConsoleTable} --- version 1.3.0, MIT\\
+& The cells are filled in any order, with \code{table[row][column] = value}.\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\beware{The default borders of \texttt{CppConsoleTable} are characters of the Windows console. They are not displayed correctly with Linux or macOS: change them as in the example.}
+
+\example{consoletables}
+
+
+\section{\texttt{tuix}}
+
+\begin{center}\small\begin{tabular}{@{}>{\bfseries}l@{\quad}>{\raggedright\arraybackslash}p{0.72\linewidth}@{}}
+\toprule
+To be included & \directive{include "toofus-gate/tuix/tuix.hpp"}\\
+Documentation & the files themselves: no official page has been found for this library, and the copy mentions neither its origin nor its licence\\
+\bottomrule
+\end{tabular}\end{center}
+
+Elements of text interfaces, in the namespace \texttt{tuix}: tables, boxes, lists, progress bars, spinners, questions (\code{prompt.hpp}), Markdown, themes and messages. Each element has its own header.
+
+\example{tuix}
+
+
+\extlib{doctest}{2.4.11}{\directive{include "doctests/doctest/doctest.h"}}{MIT}%
+  {\url{https://github.com/doctest/doctest}}
+
+Unit tests, quick to compile. This is the library used for testing \texttt{toofus} (appendix~\ref{chap:tests}).
+
+\example{doctest}
+
+
+\extlib{Catch2}{2.5.0}{\directive{include "catch_unit_tests/catch.hpp"}}{Boost Software License 1.0}%
+  {\url{https://github.com/catchorg/Catch2/tree/v2.x}}
+
+It was used for the first tests of \texttt{toofus}, and its use is nearly the same as \texttt{doctest}: \code{TEST_CASE}, \code{SECTION} (instead of \code{SUBCASE}), \code{REQUIRE}, \code{CHECK}, \code{Approx}. One \texttt{.cpp} file must define \code{CATCH_CONFIG_MAIN} before the include.
+\beware{This old version does not compile on a Mac with an ARM processor. Prefer \texttt{doctest} for new tests.}

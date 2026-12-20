@@ -1,0 +1,492 @@
+\chapter{Bounding boxes and spatial search}
+
+This chapter is about the questions that come first in a simulation with many bodies: do these two things overlap? Who is close to whom?
+Comparing all the pairs costs $O(n^2)$. The usual solution is a \emph{broad phase} that quickly gives the pairs of bodies that \emph{may} touch, followed by the exact test. The choice depends on the case:
+
+\begin{center}\small
+\begin{tabular}{@{}p{0.34\linewidth}p{0.6\linewidth}@{}}
+\toprule
+\textbf{Method} & \textbf{When}\\
+\midrule
+linked cells & many bodies of similar sizes: the simplest and the fastest\\
+sweep and prune & boxes of any size, that move a little between two updates\\
+quadtree, octree & points unevenly distributed; searches in arbitrary zones\\
+tree of OBB & bodies made of many parts (\textit{e.g.}, clumps, meshes)\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+
+\tool{AABB.hpp}{axis-aligned bounding box in 3D}
+
+An \texttt{AABB} is defined by its two extreme corners, \texttt{min} and \texttt{max}.
+
+\begin{api}
+vec3r min, max;
+
+AABB();                                        // reduced to the origin
+explicit AABB(const vec3r &v);                 // reduced to a point
+AABB(const vec3r &v1, const vec3r &v2);        // from two opposite corners, in any order
+explicit AABB(const std::vector<vec3r> &points); // around a cloud of points
+
+double getRadius() const;                      // radius of the circumscribed sphere
+vec3r getCenter() const;
+double volume() const;
+void set_single(const vec3r &v);               // reduced to a point
+void add(const vec3r &v);                      // extended to contain a point
+void merge(const AABB &more);                  // extended to contain another box (same as enlarge(more))
+void enlarge(double more);                     // a margin on every side
+void enlarge(const vec3r &more);               // a margin for each direction
+void translate(const vec3r &v);
+
+bool intersect(const AABB &a) const;
+bool intersect(const vec3r &a) const;          // is the point inside?
+bool contains(const vec3r &v) const;
+bool intersectX(const AABB &a) const;          // along one axis only, also intersectY and intersectZ
+\end{api}
+
+\begin{figure}[htb]
+\begin{center}
+\tdplotsetmaincoords{70}{60}
+\begin{tikzpicture}[tdplot_main_coords, scale=2]
+
+% Coordinate system
+\coordinate (O) at (0,0,0);
+\draw[thick,->] (0,0,0) -- (1,0,0) node[anchor=north east]{$x$};
+\draw[thick,->] (0,0,0) -- (0,1,0) node[anchor=north west]{$y$};
+\draw[thick,->] (0,0,0) -- (0,0,1) node[anchor=south]{$z$};
+
+% AABB min and max vectors
+\coordinate (min) at (1,1,0.5);
+\coordinate (max) at (2,2,1.5);
+
+% AABB corners
+\coordinate (A) at (min);
+\coordinate (B) at ($(min)+(1,0,0)$);
+\coordinate (C) at ($(min)+(1,1,0)$);
+\coordinate (D) at ($(min)+(0,1,0)$);
+\coordinate (E) at ($(min)+(0,0,1)$);
+\coordinate (F) at ($(min)+(1,0,1)$);
+\coordinate (G) at ($(min)+(1,1,1)$);
+\coordinate (H) at ($(min)+(0,1,1)$);
+
+% AABB
+\draw[thick,orange] (A) -- (B) -- (C) -- (D) -- cycle;
+\draw[thick,orange] (A) -- (E) -- (F) -- (B);
+\draw[thick,orange] (D) -- (H) -- (G) -- (C);
+\draw[thick,orange] (E) -- (H);
+\draw[thick,orange] (F) -- (G);
+
+% Min and max vectors
+\draw[thick,->,blue] (O) -- (min) node[below]{$\bm{v}_{min}$};
+\draw[thick,->,blue] (O) -- (max) node[above]{$\bm{v}_{max}$};
+
+\end{tikzpicture}
+\end{center}
+\caption{Sketch of an \texttt{AABB}}
+\end{figure}
+
+\example{aabb}
+
+
+\tool{AABB_2D.hpp}{axis-aligned bounding box in 2D}
+
+\code{AABB_2D} has the same functions as \hpp{AABB.hpp}, with \texttt{vec2r}, except \texttt{volume}, \texttt{contains} and \texttt{intersectZ}. It has one more constructor:
+\begin{api}
+AABB_2D(double xmin, double xmax, double ymin, double ymax);
+\end{api}
+\beware{Mind the order of the arguments: \texttt{xmin, xmax, ymin, ymax}.}
+
+
+\tool{OBB.hpp}{oriented bounding box in 3D}
+
+An \texttt{OBB} is a box with any orientation, given by three unit vectors. The test of intersection uses the separating axis theorem, as described in \textit{Real-Time Collision Detection} by C.~Ericson~(2005).
+
+\begin{api}
+vec3r center;
+vec3r e[3];                                    // the 3 axes (unit vectors)
+vec3r extent;                                  // the 3 half-lengths
+
+OBB();                                         // at the origin, aligned with x, y and z, with a null size
+void enlarge(double more);                     // a margin on every side
+void translate(const vec3r &v);
+void rotate(const quat &Q);                    // around the origin of the frame (not the center of the box)
+quat getQuaternion() const;                    // the orientation
+
+bool intersect(const OBB &obb, double tol = FLT_EPSILON) const;
+bool intersect(const vec3r &a) const;          // is the point inside?
+\end{api}
+
+The operators \code{<<} and \code{>>} write and read the center, the three axes and the half-lengths.
+
+\begin{figure}[htb]
+\begin{center}
+\tdplotsetmaincoords{70}{110}
+\begin{tikzpicture}[tdplot_main_coords, scale=2]
+
+% Coordinate system
+\coordinate (O) at (0,0,0);
+\draw[thick,->] (0,0,0) -- (1,0,0) node[anchor=north east]{$x$};
+\draw[thick,->] (0,0,0) -- (0,1,0) node[anchor=north west]{$y$};
+\draw[thick,->] (0,0,0) -- (0,0,1) node[anchor=south]{$z$};
+
+% Box center
+\coordinate (P) at (2,3,1.5);
+\draw[thick,->] (O) -- (P) node[above left]{$C$};
+
+% Rotation angles
+\tdplotsetrotatedcoords{45}{25}{-10}
+
+% Box
+\begin{scope}[tdplot_rotated_coords, shift={(P)}]
+\coordinate (A) at (-0.8,-0.5,-0.35);
+\coordinate (B) at (0.8,-0.5,-0.35);
+\coordinate (C) at (0.8,0.5,-0.35);
+\coordinate (D) at (-0.8,0.5,-0.35);
+\coordinate (E) at (-0.8,-0.5,0.35);
+\coordinate (F) at (0.8,-0.5,0.35);
+\coordinate (G) at (0.8,0.5,0.35);
+\coordinate (H) at (-0.8,0.5,0.35);
+
+\draw[thick,orange] (A) -- (B) -- (C) -- (D) -- cycle;
+\draw[thick,orange] (A) -- (E) -- (F) -- (B);
+\draw[thick,orange] (D) -- (H) -- (G) -- (C);
+\draw[thick,orange] (E) -- (H);
+\draw[thick,orange] (F) -- (G);
+
+% Extent vectors
+\coordinate (ex) at (0.8,0,0);
+\coordinate (ey) at (0,0.5,0);
+\coordinate (ez) at (0,0,0.35);
+\draw[thick,->,blue] (P) -- ($(P)+(ex)$) node[below] {$X_1 \bm{e}_1$};
+\draw[thick,->,blue] (P) -- ($(P)+(ey)$) node[right] {$X_2 \bm{e}_2$};
+\draw[thick,->,blue] (P) -- ($(P)+(ez)$) node[above] {$X_3 \bm{e}_3$};
+
+\end{scope}
+
+\end{tikzpicture}
+\end{center}
+\caption{Sketch of an \texttt{OBB}}
+\end{figure}
+
+\beware{\texttt{extent} contains \emph{half}-lengths, and \texttt{rotate} also moves the center. To turn a box around its own center, set the center after the rotation.}
+
+\example{obb}
+
+
+\tool{OBB_2D.hpp}{oriented bounding box in 2D}
+
+Unlike the 3D version, the \emph{full} width and height are stored, and the orientation is an angle in radians.
+
+\begin{api}
+vec2r position;                                // the center
+double width, height, rotation;
+
+OBB_2D(double x, double y, double width, double height, double rotation);
+void enlarge(double more);
+bool intersects(const OBB_2D &other) const;
+bool contains(const vec2r &point) const;
+bool contains(const OBB_2D &other) const;
+\end{api}
+It is used in the example of section~\ref{tool:OBB.hpp}.
+
+
+\tool{OBBtree.hpp}{hierarchy of oriented boxes}
+
+When a body is made of many parts, its boxes can be organized as a binary tree: a large box around everything, then two smaller ones, and so on. Testing two bodies only goes down the branches that overlap.
+The tree contains \emph{bundles}: a box, a piece of data of type \texttt{T} (typically an index), and some points.
+
+\begin{api}
+template <class T> class OBBbundle {
+  OBB obb;
+  T data;
+  std::vector<vec3r> points;                   // used for fitting the boxes
+  OBBbundle(const OBB &obb_, T data_);
+};
+
+template <class T> class OBBtree {
+  OBBnode<T> *root;                            // freed by the destructor
+
+  static OBBnode<T> *recursiveBuild(OBBnode<T> *node, std::vector<OBBbundle<T>> &OBBs, double radius = 0.0);
+  static OBB fitOBB(std::vector<OBBbundle<T>> &OBBs, double radius = 0.0);
+
+  // All the pairs of data (one in each tree) whose boxes overlap
+  static void TreeIntersectionIds(OBBnode<T> *nodeA, OBBnode<T> *nodeB,
+                                  std::vector<std::pair<T, T>> &intersections,
+                                  double scaleFactorA, double scaleFactorB, double enlargeValue,
+                                  vec3r &posB_relativeTo_posA, quat &QB_relativeTo_QA);
+  // All the data whose boxes overlap one given box
+  static void OBBIntersectionIds(OBB &obb, OBBnode<T> *node, std::vector<T> &intersections);
+};
+\end{api}
+
+\texttt{radius} is a margin added to all the boxes (the Minkowski radius of a sphero-polyhedron, for example). The trees are built once in the frame of the bodies; the relative position and orientation are given at the time of the test. The trees can be copied.
+
+\beware{The boxes of the tree, including the ones at the leaves, are fitted on \texttt{points}, and not on the \texttt{obb} of the bundles. Give points that really surround the shape (the corners), otherwise some intersections are missed.}
+
+\example{obbtree}
+
+
+\tool{linkCells.hpp}{linked cells in 3D}
+
+The box is divided into cells that are not smaller than the distance of interaction. The neighbors of a body are then in its own cell or in the 26 cells around.
+
+\begin{api}
+enum linkCellOptions {
+  PERIODIC_LINKCELLS,                          // this is already the default
+  HALF_CONNECTED_LINKCELLS,                    // each pair of cells is connected once: faster, see below
+  NON_PERIODIC_LINKCELLS                       // the cells at the border have fewer neighbors
+};
+
+linkCells(const AABB &Box, const vec3r &CellMinSizes, int options = 0);
+void init(int options = 0);                    // rebuild the cells (after a change of box or minSizes)
+void clear();                                  // remove the bodies, but keep the cells
+
+void add_body(size_t B, const vec3r &pos);
+void add_body(size_t B, const vec3r &pos, const vec3r &diag);  // with the lengths of its bounding box
+void add_body(size_t B, const vec3r &pos, const AABB &aabb);   // with its bounding box
+
+AABB box;
+vec3r minSizes;
+vec3ui N;                                      // number of cells in each direction
+std::vector<std::vector<std::vector<AABB_Cell>>> cells;  // cells[ix][iy][iz]
+AABB_Cell oversized_bodies;
+
+class AABB_Cell {
+  std::vector<size_t> bodies;                  // the bodies of the cell
+  std::vector<AABB_Cell *> pcells;             // the cells to be visited, including itself
+};
+
+// Calls callback(i, j) once for each pair that may be close, oversized bodies included, with any options
+template <class Callback> void forEachCandidatePair(Callback &&callback) const;
+\end{api}
+
+The simplest way to use the cells is \code{forEachCandidatePair}; looping yourself over the cells is also possible (for a parallel loop, for example).
+
+The bodies that are larger than the cells, or out of the box, are stored in \code{oversized_bodies}. This special cell is in all the \texttt{pcells}, so that these bodies are not forgotten.
+
+\beware{The cells are \textbf{periodic by default}. Use \code{NON_PERIODIC_LINKCELLS} for a box with walls. With periodic cells, it is up to you to use the nearest image when computing the distances.}
+
+\subsection*{Half-connected cells}
+
+With \code{HALF_CONNECTED_LINKCELLS}, a cell $A$ sees its neighbor $B$, but $B$ does not see $A$. The same pairs are found with two times fewer comparisons. The options can be combined: \code{HALF_CONNECTED_LINKCELLS | NON_PERIODIC_LINKCELLS}. The gain depends on the test that is done for each pair:
+\begin{center}\small
+\begin{tabular}{@{}lcc@{}}
+\toprule
+\textbf{Duration compared with the full connection} & \textbf{bodies in any order} & \textbf{bodies sorted by cell}\\
+\midrule
+test of a distance & 0.46 to 0.53 & 0.61 to 0.76\\
+intersection of two \texttt{OBB} & 0.68 to 0.86 & 0.83 to 0.96\\
+\bottomrule
+\end{tabular}
+\end{center}
+(One thread, Apple M4, 8\,000 to 97\,000 bodies, 1 or 8 bodies per cell.)
+
+\beware{If you write the loops yourself, the usual \code{if (j <= i) continue;} \textbf{misses some pairs} with this option: it must only be used when a cell is compared with itself. Moreover, in a parallel loop over the cells, the same body can be reached from several cells: writing in the data of the body $i$ needs a protection, whereas it does not with the full connection and $i<j$.}
+
+\example{linkcells}
+
+
+\tool{linkCells2D.hpp}{linked cells in 2D, same use as in 3D}
+
+The class \texttt{linkCells2D} is the 2D version of the previous one, with \code{AABB_2D} and \texttt{vec2r}, and \code{cells[ix][iy]}. It is always periodic and there are only two \code{add_body}: without any size, or with a bounding box.
+
+
+\tool{proximitySearch/linkCells2D.hpp}{faster linked cells in 2D, with a modern interface}
+
+This one is independent from all the other headers, and from the way your particles are stored: you give three functions that return the coordinates and the radius of the $i$-th particle. It is not periodic.
+
+\begin{api}
+namespace lc2d {
+struct Bounds { float xmin, ymin, xmax, ymax; };
+
+template <class XAcc, class YAcc, class RAcc> class LinkCells2D {
+  LinkCells2D(const Bounds &b, float cellSize, XAcc getX, YAcc getY, RAcc getR);
+  void reset(const Bounds &b, float cellSize);
+  void build(uint32_t n);                      // sort n particles in the cells
+
+  template <class Callback> void forEachCandidatePair(Callback &&callback) const;            // callback(i, j)
+  template <class Callback> void forEachNeighborPair(float dmax, Callback &&callback) const; // gap < dmax
+
+  Statistics statistics() const;               // particleCount, cellCount, maxOccupancy...
+  void writeSVG(const std::string &filename, const OptSVG &opt = {}) const;
+};
+}
+\end{api}
+
+Each pair is given once. The cell size has to be at least the largest diameter plus \texttt{dmax}.
+
+\example{linkcells2d}
+
+\begin{figure}[htb]
+\centering
+\includegraphics[width=0.42\linewidth]{figures/linkcells2d}
+\caption{Drawing made by \texttt{writeSVG}: the cells, the disks and the pairs of neighbors.}
+\end{figure}
+
+
+\tool{proximitySearch/SweepAndPrune_3D.hpp}{sweep and prune in 3D}
+
+The intervals occupied by the boxes along one axis are sorted, and only the ones that overlap are compared. The boxes are given by \emph{integer} bounds: choose a resolution, and multiply your coordinates accordingly.
+
+\begin{api}
+class SweepAndPrune {
+  void insertIntervals(int min_x, int max_x, int min_y, int max_y, int min_z, int max_z, size_t object_id);
+  void updateIntervals(size_t object_id, int new_min_x, int new_max_x, int new_min_y, int new_max_y,
+                       int new_min_z, int new_max_z);
+  void forceUpdate();                          // the next rebuild will be done in any case
+  void rebuild();                              // find the pairs
+  const std::vector<std::pair<size_t, size_t>> &getIntersections() const;
+  void printIntersections() const;
+  void buildSlow();                            // all the pairs are tested (for checking)
+};
+\end{api}
+
+\example{sweepandprune}
+
+
+\tool{proximitySearch/SweepAndPrune_2D.hpp}{sweep and prune in 2D}
+
+Same use as in 3D, without the bounds along $z$ and without \texttt{buildSlow}. The function \code{generateSVG(filename)} draws the boxes.
+\beware{The classes have the same name, \texttt{SweepAndPrune}, in 2D and in 3D: do not include both headers in the same program.}
+
+
+\tool{quadtree.hpp}{points in a 2D tree}
+
+\begin{api}
+struct qdt_Point {
+  double x, y;
+  void *userData;                              // whatever you want
+  size_t order;                                // typically the index of the point
+  qdt_Point(double x, double y, void *userData, size_t order);
+};
+struct qdt_Circle { qdt_Circle(double x, double y, double r); };
+struct qdt_Rectangle { qdt_Rectangle(double xmin, double ymin, double xmax, double ymax); };
+
+class QuadTree {
+  QuadTree(double xmin, double ymin, double xmax, double ymax, size_t capacity);
+  bool insert(const qdt_Point &point);         // false if the point is out of the domain
+  void reset();                                // remove all the points
+  void reset(double xmin, double ymin, double xmax, double ymax, size_t capacity);
+
+  // The range is a qdt_Circle or a qdt_Rectangle. The points are added to 'found'
+  void query(const Range &range, std::vector<qdt_Point> &found);
+  void query(const Range &range, std::set<qdt_Point> &found, size_t order_min = 0);
+  void query_periodic(const Range &range, std::vector<qdt_Point> &found);
+};
+\end{api}
+
+(\texttt{Range} stands here for one of the two shapes; the functions are simply overloaded.) The \texttt{capacity} is the number of points that a node can hold before being divided, typically 4.
+
+\example{quadtree}
+
+
+\tool{octree.hpp}{points in a 3D tree}
+
+\begin{api}
+struct ot_Point { ot_Point(double x, double y, double z, size_t index, void *userDataPtr); };
+struct ot_Sphere { ot_Sphere(double x, double y, double z, double r); };
+struct ot_Box { ot_Box(double xmin, double ymin, double zmin, double xmax, double ymax, double zmax); };
+
+class OcTree {
+  OcTree(double xmin, double ymin, double zmin, double xmax, double ymax, double zmax, size_t capacity);
+  bool insert(ot_Point &point);
+  // T is ot_Sphere or ot_Box. Only the points with an index >= indexMin are added to 'found'
+  template <typename T> void query(T &range, std::vector<ot_Point> &found, size_t indexMin = 0);
+  template <typename T> void query_periodic(T &range, std::vector<ot_Point> &found, size_t indexMin = 0);
+};
+\end{api}
+
+\texttt{indexMin} is handy for building a list of pairs: with \code{i + 1}, each pair is found only once.
+
+\example{octree}
+
+
+\tool{AABB_2D_quadtree.hpp}{axis-aligned boxes in a 2D tree}
+
+\begin{api}
+AABB_2D_quadtree(const AABB_2D &bounds, int maxCapacity = 4, int maxDepth = 10);
+void insert(const AABB_2D &object);
+std::vector<AABB_2D> query(const AABB_2D &range) const;
+void setMaxCapacity(int maxCapacity);
+void setMaxDepth(int maxDepth);
+\end{api}
+The boxes themselves are returned, not an identifier. A box that overlaps several nodes may appear more than once in the result.
+
+
+\tool{OBB_2D_quadtree.hpp}{oriented boxes in a 2D tree}
+
+\begin{api}
+OBB_2D_quadtree(const OBB_2D &bounds, int maxCapacity = 4, int maxDepth = 10);
+void setObjectInfoSize(size_t size);                   // number of objects, to be called before the insertions
+void insert(const OBB_2D &object, size_t objectId);
+
+std::vector<OBB_2D> query(const OBB_2D &range) const;  // the boxes that overlap a given one
+std::vector<OBB_2D> query(size_t objectId) const;      // the boxes that overlap a box of the tree
+std::vector<size_t> queryIDs(size_t objectId) const;   // same thing, with identifiers
+std::vector<size_t> queryIDsFrom(size_t objectId) const; // only the identifiers larger than objectId
+\end{api}
+
+\example{quadtree_boxes}
+
+
+\tool{PeriodicNearestNeighbors.hpp}{neighbors in a periodic unit cell}
+
+The coordinates are \emph{reduced} ones: they belong to $[0, 1[$, and the cell is periodic in the three directions.
+
+\begin{api}
+struct IdPoint { IdPoint(size_t id, double x, double y, double z); };
+
+PeriodicNearestNeighbors(const std::vector<IdPoint> &points, size_t gridSize);  // gridSize^3 cells
+std::vector<std::vector<size_t>> getNeighbors(double dmax);
+std::vector<std::vector<size_t>> getNeighbors();    // all the points of the surrounding cells
+\end{api}
+
+The result gives for each point $i$ the positions $j$, in \texttt{points}, of its neighbors, \emph{with $j > i$ only}: each pair appears once.
+\beware{\texttt{dmax} must not be larger than \code{1/gridSize}, otherwise neighbors are missed, without any warning.}
+
+\example{periodicnn}
+
+
+\tool{periodicTools2D.hpp}{strain and velocities in a 2D periodic cell}
+
+The columns of the matrix $\mathbf{h}$ are the two vectors of the periodic cell, so that $\mathbf{x} = \mathbf{h}\,\mathbf{s}$, where $\mathbf{s}$ are the reduced coordinates.
+
+\begin{api}
+namespace periodictools2D {
+// E = (F^T F - I) / 2, with F = h h0^-1
+void GreenLagrangeStrain(const mat4r &h0, const mat4r &h, mat4r &E);
+
+// Velocity due to the motion of the cell, for a particle seen ix and iy periods away
+vec2r correctVelocity(const mat4r &vh, double ix, double iy);
+vec2r correctVelocity(const mat4r &vh, const vec2r &numPerioMove);
+}
+\end{api}
+
+\example{periodictools}
+
+
+\tool{proximitySearch/AABB_3D_octree.hpp}{axis-aligned boxes in a 3D tree}
+
+Each box gets an identifier, which is its order of insertion. Contrary to the 2D version, the identifiers can be returned, each box is found only once, and a box can be moved.
+
+\begin{api}
+AABB_3D_octree(const AABB &bounds, int maxCapacity = 8, int maxDepth = 10);
+size_t insert(const AABB &object);                        // returns its identifier
+void update(size_t id, const AABB &object);               // the box has moved
+size_t size() const;
+const AABB &get(size_t id) const;
+
+std::vector<AABB> query(const AABB &range) const;         // the boxes that overlap a given one
+std::vector<size_t> queryIDs(const AABB &range) const;    // same thing, with sorted identifiers
+std::vector<size_t> queryIDs(size_t objectId) const;      // the other boxes that overlap a box of the tree
+std::vector<size_t> queryIDsFrom(size_t objectId) const;  // only the identifiers larger than objectId
+\end{api}
+The boxes that are not entirely in the domain are found too, but they are compared one by one: choose a domain that contains nearly all of them.
+
+
+\tool{proximitySearch/OBB_3D_octree.hpp}{oriented boxes in a 3D tree}
+
+The class \code{OBB_3D_octree} has the same functions, with \texttt{OBB} instead of \texttt{AABB}, except that the capacity and the depth are only set in the constructor. The domain is an \texttt{OBB} as well. The tree contains the aligned boxes that surround the \texttt{OBB}s, and the exact test is done for the ones that overlap.
+
+\example{octree3d_boxes}

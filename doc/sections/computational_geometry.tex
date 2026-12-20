@@ -1,0 +1,183 @@
+\chapter{Computational geometry}
+
+\tool{geoTool.hpp}{intersections, rotation, tetrahedra}
+
+All the functions are static.
+
+\begin{api}
+class geoTool {
+  // Does the segment [p1, p2] cross the box?
+  static bool isIntersectedSegmentAABB(const vec3r &p1, const vec3r &p2, const vec3r &min, const vec3r &max);
+
+  // Ray (orig, dir) and triangle: 1 if they intersect, 0 if not,
+  // 2 if the ray is in the plane of the triangle, -1 if the triangle is degenerated
+  static int intersectTriangle(const vec3r &orig, const vec3r &dir,
+                               const vec3r &vert0, const vec3r &vert1, const vec3r &vert2);
+
+  // Line (A, B) and plane: the intersection is the point A + alpha (B - A)
+  static void intersect_edge(const vec3r &A, const vec3r &B, const vec3r &pl_pos, const vec3r &pl_normal,
+                             double &alpha);
+
+  static vec3r rotatePoint(vec3r const &p, vec3r const &center, vec3r const &axis, double theta);
+
+  static double volumeTetrahedron(const vec3r &v1, const vec3r &v2, const vec3r &v3, const vec3r &v4);
+  static mat9r inertiaDivMassTetrahedron(const vec3r &v1, const vec3r &v2, const vec3r &v3, const vec3r &v4);
+};
+\end{api}
+
+\texttt{alpha} is between 0 and 1 if the plane cuts the segment $[A, B]$ itself.
+\beware{The terms out of the diagonal given by \code{inertiaDivMassTetrahedron} are $+\int xy$ (divided by the volume), whereas the usual inertia tensor has $-\int xy$.}
+
+\example{geotool}
+
+
+\tool{convexHull.hpp}{convex hull of a set of points in 2D}
+
+\begin{api}
+std::vector<vec2r> convexHull(std::vector<vec2r> &P);
+\end{api}
+The vertices are given anticlockwise, without the points that are aligned on an edge (Andrew's monotone chain, in $O(n \log n)$). Note that \texttt{P} gets sorted.
+
+
+\tool{triangulatePolygon.hpp}{triangles inside a polygon}
+
+For a simple polygon (its edges do not cross), convex or not, without any hole.
+
+\begin{api}
+class TriangulatePolygon {
+  // 'result' receives the indices of the vertices, 3 by 3. Returns false in case of a bad polygon
+  static bool Process(const std::vector<vec2r> &contour, std::vector<int> &result);
+  static double Area(const std::vector<vec2r> &contour);   // positive if the contour is anticlockwise
+  static bool InsideTriangle(double Ax, double Ay, double Bx, double By, double Cx, double Cy,
+                             double Px, double Py);
+};
+\end{api}
+
+\example{polygon}
+
+
+\tool{delaunay2D.hpp}{Delaunay triangulation in 2D}
+
+This code is adapted from \textit{Numerical Recipes} (3rd edition). The triangulation can also be used for interpolating values known at the points.
+
+\begin{api}
+struct Point2D { double x, y; Point2D(double X, double Y); };
+
+struct Delaunay {
+  int ntri;                                    // number of triangles
+  std::vector<Triel> thelist;                  // the valid ones are those with stat > 0
+  Delaunay(std::vector<Point2D> &pvec, int options = 0);
+
+  // Linear interpolation of the values fnvals, or defaultval if p is out of the triangles
+  double interpolate(const Point2D &p, const std::vector<double> &fnvals, double defaultval = 0.0);
+};
+
+struct Triel {
+  int p[3];                                    // the 3 vertices
+  int stat;                                    // > 0 if the triangle is part of the result
+};
+\end{api}
+
+\beware{Include \code{<iostream>} before this header, and include it in only one \texttt{.cpp} file of your program (some of its functions are not \texttt{inline}).}
+
+\example{delaunay}
+
+
+\tool{polyhTool.hpp}{cutting polyhedra with planes}
+
+A polyhedron is made of nodes, of edges (pairs of nodes), and of faces (lists of nodes). It can be cut again and again, for example to generate blocks from a set of discontinuities.
+
+\begin{api}
+class polyhTool {
+  struct plan { vec3r pos, normal; };
+  struct pnode { vec3r pos; };
+  struct pedge { int node0, node1; };
+  struct pface { std::list<int> nodes; };
+  struct poly {
+    std::vector<pnode> nodes;
+    std::vector<pedge> edges;
+    std::vector<pface> faces;
+  };
+
+  // Keep the part of the block that is on the side of the normal. Returns 1 if the block has been cut, 0 if not
+  static int cut_poly(const poly &block, const plan &pl, poly &sub_block);
+
+  // Quasi-random numbers in [0, 1] that fill the space evenly
+  static void sobolSequence(const int n, std::vector<double> &x);
+};
+\end{api}
+
+\example{polyhtool}
+
+
+\tool{stlmesh.hpp}{surface meshes in STL files}
+
+\begin{api}
+class STLmesh {
+  struct point { double x, y, z; };
+  struct triangle { int i0, i1, i2; point normal; };
+  struct edge { int i0, i1; };
+  std::vector<point> points;
+  std::vector<triangle> triangles;
+  std::vector<edge> edges;
+
+  void read(const char *name);                 // text or binary file; the common points are merged
+  void save(const char *name);                 // binary file
+  void resetNormals();                         // computed from the points
+  void cleanEdges();
+  void clear();
+};
+\end{api}
+An STL file contains separate triangles. \texttt{read} rebuilds the connectivity: each point and each edge is stored only once.
+
+
+\tool{subdivide_icosahedron_sphere.hpp}{regular mesh of a sphere}
+
+\begin{api}
+template <typename T>
+T subdivide_icosahedron_sphere(std::vector<vec3<T>> &points, T R, int num_subdivisions = 0,
+                               std::vector<std::vector<int>> *faces = nullptr);
+\end{api}
+The sphere of radius \texttt{R} is an icosahedron whose 20 triangles are divided into 4, \code{num_subdivisions} times. The returned value is the length of an edge.
+\beware{The points added on the edges are created twice (once for each of the two triangles). If this matters, merge them, for example by saving and reading an \texttt{STLmesh} as in the example.}
+
+\example{mesh}
+
+
+\section{\texttt{weighted\_voro2D}: Voronoi and Laguerre diagrams}
+\label{sec:voro}
+
+The folder \code{weighted_voro2D} contains a standalone header for 2D \emph{Laguerre} diagrams, that is, Voronoi diagrams of disks: the boundary between two disks is the line from which the tangents to both have the same length. With equal radii, it is the usual Voronoi diagram. A more detailed documentation (in French) is given in \code{weighted_voro2D/README.md}.
+
+\begin{api}
+namespace lv {
+template <typename T> struct LaguerreBuilder {
+  void add_site(T x, T y, T r);
+  void set_bbox(T xmin, T ymin, T xmax, T ymax);  // where to cut the cells. Default: around the disks
+  void compute();                                 // simple, O(n^2)
+  void compute_fast();                            // faster
+  void compute_fast2();                           // the fastest one for many sites. Same results
+  void add_surrounding_sites(T R);                // ghost sites, for an irregular border
+  std::vector<std::vector<Vec2<T>>> cells;        // the polygons, in the order of the sites
+};
+
+// Topology: vertices, half-edges and faces connected to each other
+template <typename T> void build_dcel(const LaguerreBuilder<T> &b, DCEL<T> &dcel);
+
+// Each edge once. info: A, B, mid, length, site0, site1 (-1 outside), border
+template <typename T, typename Fn> void for_each_edge(const DCEL<T> &dcel, Fn &&fn);
+
+template <typename T> bool write_svg(const LaguerreBuilder<T> &b, const std::string &filename,
+                                     const SVGOptions &opt = {});
+template <typename T> bool write_svg_dcel(const DCEL<T> &dcel, const LaguerreBuilder<T> &b,
+                                          const std::string &filename, const SVGOptions &opt = {});
+}
+\end{api}
+
+\example{laguerre}
+
+\begin{figure}[htb]
+\centering
+\includegraphics[width=0.5\linewidth]{figures/laguerre}
+\caption{Laguerre diagram of the example. The dashed circles are the disks.}
+\end{figure}

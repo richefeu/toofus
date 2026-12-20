@@ -1,0 +1,3 @@
+neighbors of 0: 1
+neighbors of 1:
+neighbors of 2:
