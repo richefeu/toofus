@@ -24,6 +24,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <tuple>
 #include <vector>
 
 /**
@@ -61,6 +62,7 @@ public:
     }
     tables.clear();
     data_id.clear();
+    defined.clear();
     set_ngroup(1);
   }
 
@@ -113,9 +115,10 @@ public:
     return tables[id][g1][g2];
   }
 
-  /// check if a parameter is defined
+  /// check if a parameter is defined (the order of the groups doesn't matter, as for get and set)
   bool isDefined(size_t id, size_t g1, size_t g2) const {
-    return (defined.find(std::tuple<size_t, size_t, size_t>(id, g1, g2)) != defined.end());
+    return (defined.find(std::tuple<size_t, size_t, size_t>(id, g1, g2)) != defined.end() ||
+            defined.find(std::tuple<size_t, size_t, size_t>(id, g2, g1)) != defined.end());
   }
 
   /// set the value of a parameter

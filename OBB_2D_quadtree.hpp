@@ -3,8 +3,11 @@
 #ifndef OBB_2D_QUADTREE_HPP
 #define OBB_2D_QUADTREE_HPP
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <memory>
+#include <utility>
 #include <vector>
 
 #include "OBB_2D.hpp"
@@ -15,21 +18,24 @@ public:
       : MAX_CAPACITY(maxCapacity), MAX_DEPTH(maxDepth), root(std::make_unique<TreeNode>(bounds)) {}
 
   void insert(const OBB_2D &object, size_t objectId) {
+    // An object is stored according to its center, but it can overlap other nodes.
+    // So, the nodes are explored with a range enlarged by the biggest circumscribed radius
+    maxRadius = std::max(maxRadius, 0.5 * std::sqrt(object.width * object.width + object.height * object.height));
     insert(object, objectId, root, 0);
   }
 
   std::vector<OBB_2D> query(const OBB_2D &range) const {
     std::vector<OBB_2D> result;
-    query(range, root, result);
+    query(range, enlarged(range), root, result);
     return result;
   }
 
   std::vector<OBB_2D> query(size_t objectId) const {
     std::vector<OBB_2D> result;
 
-    if (objectId < objectInfo.size()) {
+    if (objectId < objectInfo.size() && objectInfo[objectId].node != nullptr) {
       OBB_2D range = objectInfo[objectId].node->objects[objectInfo[objectId].locObjectId];
-      query(range, root, result, objectId);
+      query(range, enlarged(range), root, result, static_cast<int>(objectId));
     }
 
     return result;
@@ -38,9 +44,9 @@ public:
   std::vector<size_t> queryIDs(size_t objectId) const {
     std::vector<size_t> result;
 
-    if (objectId < objectInfo.size()) {
+    if (objectId < objectInfo.size() && objectInfo[objectId].node != nullptr) {
       OBB_2D range = objectInfo[objectId].node->objects[objectInfo[objectId].locObjectId];
-      queryIDs(range, root, result, objectId);
+      queryIDs(range, enlarged(range), root, result, objectId);
     }
 
     return result;
@@ -49,9 +55,9 @@ public:
   std::vector<size_t> queryIDsFrom(size_t objectId) const {
     std::vector<size_t> result;
 
-    if (objectId < objectInfo.size()) {
+    if (objectId < objectInfo.size() && objectInfo[objectId].node != nullptr) {
       OBB_2D range = objectInfo[objectId].node->objects[objectInfo[objectId].locObjectId];
-      queryIDsFrom(range, root, result, objectId);
+      queryIDsFrom(range, enlarged(range), root, result, objectId);
     }
 
     return result;
@@ -74,6 +80,13 @@ public:
 private:
   int MAX_CAPACITY;
   int MAX_DEPTH;
+  double maxRadius{0.0}; // the biggest circumscribed radius of the inserted objects
+
+  OBB_2D enlarged(const OBB_2D &range) const {
+    OBB_2D res = range;
+    res.enlarge(maxRadius);
+    return res;
+  }
 
   struct TreeNode {
     OBB_2D bounds;
@@ -96,23 +109,37 @@ private:
 
   std::vector<objPos> objectInfo;
 
-  void insert(const OBB_2D &object, size_t objectId, std::unique_ptr<TreeNode> &node, int depth) {
-    if (depth >= MAX_DEPTH || !node->bounds.contains(object)) return;
-
-    if (node->objects.size() < MAX_CAPACITY) {
-      node->objects.push_back(object);
-      node->objectIds.push_back(objectId);
-      if (objectId >= objectInfo.size()) { objectInfo.resize(objectId + 1); }
-      objectInfo[objectId] = objPos(node.get(), node->objects.size() - 1);
-      return;
-    }
-
-    if (node->children[0] == nullptr) { splitNode(node); }
-
-    for (auto &child : node->children) { insert(object, objectId, child, depth + 1); }
+  void store(const OBB_2D &object, size_t objectId, TreeNode *node) {
+    node->objects.push_back(object);
+    node->objectIds.push_back(objectId);
+    if (objectId >= objectInfo.size()) { objectInfo.resize(objectId + 1); }
+    objectInfo[objectId] = objPos(node, node->objects.size() - 1);
   }
 
-  void splitNode(std::unique_ptr<TreeNode> &node) {
+  // Each object is stored in one single node. It returns false if the center of the object is not in the node
+  bool insert(const OBB_2D &object, size_t objectId, std::unique_ptr<TreeNode> &node, int depth) {
+    if (!node->bounds.contains(object)) return false;
+
+    // At the maximum depth, the nodes are no more divided (they can hold more than MAX_CAPACITY objects)
+    if (static_cast<int>(node->objects.size()) < MAX_CAPACITY || depth + 1 >= MAX_DEPTH) {
+      store(object, objectId, node.get());
+      return true;
+    }
+
+    if (node->children[0] == nullptr) { splitNode(node, depth); }
+
+    insertInChildren(object, objectId, node, depth);
+    return true;
+  }
+
+  void insertInChildren(const OBB_2D &object, size_t objectId, std::unique_ptr<TreeNode> &node, int depth) {
+    for (auto &child : node->children) {
+      if (insert(object, objectId, child, depth + 1)) return;
+    }
+    store(object, objectId, node.get()); // between the children because of round-off errors
+  }
+
+  void splitNode(std::unique_ptr<TreeNode> &node, int depth) {
 
     const double subWidth       = node->bounds.width / 2.0;
     const double subHeight      = node->bounds.height / 2.0;
@@ -127,8 +154,8 @@ private:
 
     const double Wx = c * halfSubWidth;
     const double Wy = s * halfSubWidth;
-    const double Hx = -s * halfSubWidth;
-    const double Hy = c * halfSubWidth;
+    const double Hx = -s * halfSubHeight;
+    const double Hy = c * halfSubHeight;
 
     std::array<OBB_2D, 4> childBounds = {OBB_2D(xMid - Wx - Hx, yMid - Wy - Hy, subWidth, subHeight, parentRotation),
                                          OBB_2D(xMid + Wx - Hx, yMid + Wy - Hy, subWidth, subHeight, parentRotation),
@@ -140,19 +167,17 @@ private:
     node->children[2] = std::make_unique<TreeNode>(std::move(childBounds[2]));
     node->children[3] = std::make_unique<TreeNode>(std::move(childBounds[3]));
 
-    for (size_t i = 0; i < node->objects.size(); ++i) {
-      const auto &obj       = node->objects[i];
-      const size_t objectId = node->objectIds[i];
-      for (auto &child : node->children) { insert(obj, objectId, child, 0); }
-    }
-
-    node->objects.clear();
-    node->objectIds.clear();
+    std::vector<OBB_2D> objects;
+    std::vector<size_t> objectIds;
+    objects.swap(node->objects);
+    objectIds.swap(node->objectIds);
+    for (size_t i = 0; i < objects.size(); ++i) { insertInChildren(objects[i], objectIds[i], node, depth); }
   }
 
-  void query(const OBB_2D &range, const std::unique_ptr<TreeNode> &node, std::vector<OBB_2D> &result,
-             int fromId = -1) const {
-    if (!node || !node->bounds.intersects(range)) return;
+  // 'nodeRange' is the enlarged range, used to select the nodes
+  void query(const OBB_2D &range, const OBB_2D &nodeRange, const std::unique_ptr<TreeNode> &node,
+             std::vector<OBB_2D> &result, int fromId = -1) const {
+    if (!node || !node->bounds.intersects(nodeRange)) return;
 
     if (fromId < 0) {
 
@@ -173,12 +198,12 @@ private:
       }
     }
 
-    for (const auto &child : node->children) { query(range, child, result, fromId); }
+    for (const auto &child : node->children) { query(range, nodeRange, child, result, fromId); }
   }
 
-  void queryIDs(const OBB_2D &range, const std::unique_ptr<TreeNode> &node, std::vector<size_t> &result,
-                size_t theId) const {
-    if (!node || !node->bounds.intersects(range)) return;
+  void queryIDs(const OBB_2D &range, const OBB_2D &nodeRange, const std::unique_ptr<TreeNode> &node,
+                std::vector<size_t> &result, size_t theId) const {
+    if (!node || !node->bounds.intersects(nodeRange)) return;
 
     for (size_t i = 0; i < node->objects.size(); ++i) {
       const auto &obj       = node->objects[i];
@@ -187,12 +212,12 @@ private:
       if (objectId != theId && obj.intersects(range)) { result.push_back(objectId); }
     }
 
-    for (const auto &child : node->children) { queryIDs(range, child, result, theId); }
+    for (const auto &child : node->children) { queryIDs(range, nodeRange, child, result, theId); }
   }
 
-  void queryIDsFrom(const OBB_2D &range, const std::unique_ptr<TreeNode> &node, std::vector<size_t> &result,
-                    size_t fromId) const {
-    if (!node || !node->bounds.intersects(range)) return;
+  void queryIDsFrom(const OBB_2D &range, const OBB_2D &nodeRange, const std::unique_ptr<TreeNode> &node,
+                    std::vector<size_t> &result, size_t fromId) const {
+    if (!node || !node->bounds.intersects(nodeRange)) return;
 
     for (size_t i = 0; i < node->objects.size(); ++i) {
       const auto &obj       = node->objects[i];
@@ -201,13 +226,13 @@ private:
       if (objectId > fromId && obj.intersects(range)) { result.push_back(objectId); }
     }
 
-    for (const auto &child : node->children) { queryIDsFrom(range, child, result, fromId); }
+    for (const auto &child : node->children) { queryIDsFrom(range, nodeRange, child, result, fromId); }
   }
 };
 
 #endif /* end of include guard: OBB_2D_QUADTREE_HPP */
 
-#if 1
+#if 0
 
 #include <chrono>
 #include <fstream>

@@ -16,8 +16,10 @@
 #ifndef STLMESH_HPP
 #define STLMESH_HPP
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <functional>
 #include <iostream>
@@ -172,7 +174,7 @@ public:
       return;
     }
 
-    uint8_t head[80];
+    uint8_t head[80] = {0};
     std::strncpy((char *)&head, "STLmesh", sizeof(head) - 1);
     file.write((char *)&head, 80 * sizeof(uint8_t));
 
@@ -249,20 +251,18 @@ public:
 
     // std::cerr << "Read mesh file (stl BINARY format)... " << std::flush;
 
-    uint8_t head[80];
-    file.read((char *)&head, sizeof(uint8_t) * 80);
+    char head[81] = {0}; // always null-terminated
+    file.read(head, 80);
     std::cout << head << '\n';
 
-    uint32_t nb_triangles;
+    uint32_t nb_triangles = 0;
     file.read((char *)&nb_triangles, sizeof(uint32_t));
 
-    vec3<real32> P1, P2, P3;
     triangle T;
     std::map<vec3<real32>, size_t, std::less<vec3<real32>>> map_points;
     std::map<vec3<real32>, size_t, std::less<vec3<real32>>>::iterator itMap;
     size_t ivertex = 0;
     uint16_t attByte;
-    int swp;
 
     triangles.clear();
     points.clear();
@@ -275,14 +275,15 @@ public:
       file.read((char *)&vertex2, sizeof(real32) * 3);
       file.read((char *)&vertex3, sizeof(real32) * 3);
       file.read((char *)&attByte, sizeof(uint16_t));
+      if (!file) {
+        std::cerr << "@STLmesh::read, " << name << " is truncated (" << t << " triangles read over " << nb_triangles
+                  << ")" << std::endl;
+        break;
+      }
 
       T.normal.x = (double)(vnormal.x);
       T.normal.y = (double)(vnormal.y);
       T.normal.z = (double)(vnormal.z);
-
-      // std::cout << vnormal.x << ' ' << vnormal.y << ' ' << vnormal.z << " | ";
-      //  FIXME: it seems that normal are finally wrong
-      //         (don't know why)
 
       itMap = map_points.find(vertex1);
       if (itMap != map_points.end()) {
@@ -311,22 +312,7 @@ public:
         ivertex++;
       }
 
-      if (T.i0 > T.i1) {
-        swp  = T.i0;
-        T.i0 = T.i1;
-        T.i1 = swp;
-      }
-      if (T.i1 > T.i2) {
-        swp  = T.i1;
-        T.i1 = T.i2;
-        T.i2 = swp;
-      }
-      if (T.i0 > T.i1) {
-        swp  = T.i0;
-        T.i0 = T.i1;
-        T.i1 = swp;
-      }
-
+      // The order of the vertices is kept because it gives the orientation of the triangle (see resetNormals)
       triangles.push_back(T);
     }
 
@@ -345,17 +331,12 @@ public:
     // Build the set of edges
     edges.clear();
     std::set<edge> tmp_edges;
-    edge E;
     for (size_t t = 0; t < triangles.size(); t++) {
-      E.i0 = triangles[t].i0;
-      E.i1 = triangles[t].i1;
-      tmp_edges.insert(E);
-      E.i0 = triangles[t].i1;
-      E.i1 = triangles[t].i2;
-      tmp_edges.insert(E);
-      E.i0 = triangles[t].i2;
-      E.i1 = triangles[t].i0;
-      tmp_edges.insert(E);
+      int ids[3] = {triangles[t].i0, triangles[t].i1, triangles[t].i2};
+      std::sort(ids, ids + 3);
+      tmp_edges.insert(edge(ids[0], ids[1]));
+      tmp_edges.insert(edge(ids[1], ids[2]));
+      tmp_edges.insert(edge(ids[0], ids[2])); // i0 < i1, so that an edge is not stored twice
     }
 
     for (std::set<edge>::iterator it = tmp_edges.begin(); it != tmp_edges.end(); ++it) { edges.push_back(*it); }

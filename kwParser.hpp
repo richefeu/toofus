@@ -88,12 +88,9 @@ public:
    */
   void parse(std::istream &is) {
     std::string token;
-    is >> token;
-    while (is.good()) {
+    while (is >> token) {
       if (token[0] == '/' || token[0] == '#' || token[0] == '!') {
         getline(is, token); // ignore the rest of the current line
-        is >> token;        // next token
-        continue;
       } else if (token == breakStr) {
         break; // I way to stop reading the parsed file before the end
       } else {
@@ -104,8 +101,6 @@ public:
           std::cout << "@kwParser::parse, unknown token: " << token << std::endl;
         }
       }
-
-      is >> token;
     }
   }
 

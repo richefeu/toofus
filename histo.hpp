@@ -17,6 +17,7 @@
 #define HISTO_HPP
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <fstream>
 #include <vector>
@@ -58,8 +59,8 @@ struct bar {
 
 class histo {
 public:
-  double min;
-  double max;
+  double min{0.0};
+  double max{0.0};
   std::vector<bar> data;
 
   // Ctors
@@ -101,6 +102,7 @@ public:
   static histo histoNumBins(std::vector<double> &value, size_t nbins, bool normalize = true) {
     histo H(nbins);
     size_t nb = value.size();
+    if (value.empty()) return H;
     std::sort(value.begin(), value.end());
     double fact;
     if (normalize == true && nb > 0) {
@@ -117,7 +119,7 @@ public:
     for (size_t b = 0; b < nbins; b++) {
       binAbscise    = H.min + ((double)b + 0.5) * binWidth;
       size_t amount = 0;
-      threshold     = binAbscise + 0.5 * binWidth;
+      threshold     = (b + 1 < nbins) ? binAbscise + 0.5 * binWidth : H.max; // H.max has to be in the last bin
       while (count < nb && value[count] <= threshold) {
         ++amount;
         ++count;
@@ -133,6 +135,7 @@ public:
   // and the width of all bins is (max - min) / nbins
   static histo pdfNumBins(std::vector<double> &value, size_t nbins) {
     histo H(nbins);
+    if (value.empty()) return H;
     std::sort(value.begin(), value.end());
     H.min           = value[0];
     H.max           = value[value.size() - 1];
@@ -144,7 +147,7 @@ public:
     for (size_t b = 0; b < nbins; b++) {
       binAbscise = H.min + ((double)b + 0.5) * binWidth;
       amount     = 0;
-      threshold  = binAbscise + 0.5 * binWidth;
+      threshold  = (b + 1 < nbins) ? binAbscise + 0.5 * binWidth : H.max; // H.max has to be in the last bin
       while (count < value.size() && value[count] <= threshold) {
         ++amount;
         ++count;
@@ -172,6 +175,7 @@ public:
   // puis on dérive une fois pour obtenir le pdf
   static void pdfNumBinsSpline(std::vector<double> &value, std::vector<double> &xs, std::vector<double> &ys,
                                int nbSlices) {
+    if (value.empty()) return;
     std::sort(value.begin(), value.end());
     std::vector<double> x, y;
     // double deltax = (value[value.size() - 1] - value[0]) / (double)nbSlices;
@@ -218,6 +222,7 @@ public:
 
   static histo pdfNumBinsRange(std::vector<double> &value, size_t nbins, double min, double max) {
     histo H(nbins);
+    if (value.empty()) return H;
     std::sort(value.begin(), value.end());
     H.min           = min;
     H.max           = max;
@@ -229,7 +234,7 @@ public:
     for (size_t b = 0; b < nbins; b++) {
       binAbscise = H.min + ((double)b + 0.5) * binWidth;
       amount     = 0;
-      threshold  = binAbscise + 0.5 * binWidth;
+      threshold  = (b + 1 < nbins) ? binAbscise + 0.5 * binWidth : H.max; // H.max has to be in the last bin
       while (count < value.size() && value[count] <= threshold) {
         ++amount;
         ++count;
@@ -254,6 +259,7 @@ public:
 
   static histo pdfMaxPerBin(std::vector<double> &value, size_t maxEltPerBin) {
     histo H;
+    if (value.empty()) return H;
     std::sort(value.begin(), value.end());
     H.min              = value[0];
     H.max              = value[value.size() - 1];
@@ -291,6 +297,7 @@ public:
 
   static histo pdfMaxPerBin_minWidth(std::vector<double> &value, size_t maxEltPerBin, double minWidth) {
     histo H;
+    if (value.empty()) return H;
     std::sort(value.begin(), value.end());
     H.min              = value[0];
     H.max              = value[value.size() - 1];
@@ -301,6 +308,7 @@ public:
     bar B;
 
     while (ivalue < value.size()) {
+      amount           = 0; // it was an infinite loop when minWidth is 0
       double width     = 0.0;
       bool shouldBreak = false;
       while ((amount < maxEltPerBin || width < minWidth)) {
@@ -338,6 +346,7 @@ public:
 
   static histo pdf(std::vector<double> &value, size_t quality = 100) {
     histo H;
+    if (value.empty()) return H;
     std::sort(value.begin(), value.end());
     H.min = value[0];
     H.max = value[value.size() - 1];

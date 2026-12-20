@@ -3,6 +3,8 @@
 #ifndef OBB_2D_HPP
 #define OBB_2D_HPP
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 
@@ -26,6 +28,13 @@ struct OBB_2D {
   }
 
   bool intersects(const OBB_2D &other) const {
+    // Quick rejection with the circumscribed circles (the tolerance is for the round-off errors).
+    // The squared sum of the radii is bounded by twice the sum of the squared radii
+    const double dx = other.position.x - position.x;
+    const double dy = other.position.y - position.y;
+    const double R2 = 0.5 * (width * width + height * height + other.width * other.width + other.height * other.height);
+    if (dx * dx + dy * dy > 1.000001 * R2) { return false; }
+
     // Calculate the vertices of both OBBs
     std::array<vec2r, 4> vertices1 = calculateVertices();
     std::array<vec2r, 4> vertices2 = other.calculateVertices();
@@ -73,7 +82,7 @@ struct OBB_2D {
     double projectedY = localPoint * HAxis;
 
     // Check if the point is within the OBB's boundaries
-    return (abs(projectedX) <= halfWidth) && (abs(projectedY) <= halfHeight);
+    return (std::abs(projectedX) <= halfWidth) && (std::abs(projectedY) <= halfHeight);
   }
 
   bool contains(const OBB_2D &other) const {

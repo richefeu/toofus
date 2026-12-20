@@ -36,6 +36,9 @@ class ppm {
     width       = 0;
     height      = 0;
     max_col_val = 255;
+    size        = 0;
+    nr_lines    = 0;
+    nr_columns  = 0;
   }
 
   // info about the PPM file (height and width)
@@ -119,9 +122,9 @@ public:
 
       size = width * height;
 
-      r.reserve(size);
-      g.reserve(size);
-      b.reserve(size);
+      r.assign(size, 0);
+      g.assign(size, 0);
+      b.assign(size, 0);
 
       char aux;
       for (unsigned int i = 0; i < size; ++i) {

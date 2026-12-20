@@ -18,6 +18,7 @@
 #ifndef DEEPNEURALNETWORK_HPP
 #define DEEPNEURALNETWORK_HPP
 
+#include <algorithm>
 #include <cassert>
 #include <cmath>
 #include <cstdlib>
@@ -25,10 +26,19 @@
 #include <functional>
 #include <iostream>
 #include <sstream>
+#include <string>
 #include <vector>
 
 #define HIDDEN_LAYERS 0
 #define OUTPUT_LAYER 1
+
+// The static members can be defined in several compilation units only since c++17.
+// With an older standard, the header has to be included in a single .cpp file
+#if __cplusplus >= 201703L
+#define DANN_INLINE_VAR inline
+#else
+#define DANN_INLINE_VAR
+#endif
 
 struct Connection {
   double weight;
@@ -285,30 +295,36 @@ private:
     return sum;
   }
 
-  double m_outputVal;
+  double m_outputVal{0.0};
   std::vector<Connection> m_outputWeights;
   unsigned m_myIndex;
-  double m_gradient;
+  double m_gradient{0.0};
 };
 
 // default activation functions (and derivatives)
 // hidden layers = tanh
 // output layer = none (linear)
-std::function<double(double)> Neuron::hiddenLayerActivationFunction = [](double x) -> double { return tanh(x); };
-std::function<double(double)> Neuron::hiddenLayerActivationFunctionDerivative = [](double x) -> double {
+DANN_INLINE_VAR std::function<double(double)> Neuron::hiddenLayerActivationFunction = [](double x) -> double {
+  return tanh(x);
+};
+DANN_INLINE_VAR std::function<double(double)> Neuron::hiddenLayerActivationFunctionDerivative = [](double x) -> double {
   return 1.0 - x * x;
 };
-std::function<double(double)> Neuron::outputLayerActivationFunction           = [](double x) -> double { return x; };
-std::function<double(double)> Neuron::outputLayerActivationFunctionDerivative = [](double x) -> double { return 1.0; };
+DANN_INLINE_VAR std::function<double(double)> Neuron::outputLayerActivationFunction = [](double x) -> double {
+  return x;
+};
+DANN_INLINE_VAR std::function<double(double)> Neuron::outputLayerActivationFunctionDerivative = [](double x) -> double {
+  return 1.0;
+};
 
-double Neuron::eta   = 0.1;
-double Neuron::alpha = 0.5;
+DANN_INLINE_VAR double Neuron::eta   = 0.1;
+DANN_INLINE_VAR double Neuron::alpha = 0.5;
 
-double Neuron::hiddenLayerActivationFunctionParameter = 0.0;
-double Neuron::outputLayerActivationFunctionParameter = 0.0;
+DANN_INLINE_VAR double Neuron::hiddenLayerActivationFunctionParameter = 0.0;
+DANN_INLINE_VAR double Neuron::outputLayerActivationFunctionParameter = 0.0;
 
-double Neuron::weightInitMultiplier = 1.0;
-double Neuron::weightInitShift      = 0.0;
+DANN_INLINE_VAR double Neuron::weightInitMultiplier = 1.0;
+DANN_INLINE_VAR double Neuron::weightInitShift      = 0.0;
 
 // ***********************************************************
 // ********* DANN = DEEP ARTIFICIAL NEURAL NETWORK ***********
@@ -402,14 +418,14 @@ public:
 
 private:
   std::vector<Layer> m_layers; // m_layers[layerNum][neuronNum]
-  double m_error;
-  double m_recentAverageError;
+  double m_error{0.0};
+  double m_recentAverageError{0.0};
   static double m_recentAverageSmoothingFactor;
   static double m_biasValue;
 };
 
-double DANN::m_recentAverageSmoothingFactor = 100.0;
-double DANN::m_biasValue                    = 1.0;
+DANN_INLINE_VAR double DANN::m_recentAverageSmoothingFactor = 100.0;
+DANN_INLINE_VAR double DANN::m_biasValue                    = 1.0;
 
 // ****************************************************
 

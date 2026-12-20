@@ -24,6 +24,7 @@ simple_gui_app
 seeSpheres/seeSpheres
 catch_unit_tests/tests
 doctests/test_app
+doctests/obj/legacy_app
 examples/fmtLog
 examples/termInterf
 examples/termMenu

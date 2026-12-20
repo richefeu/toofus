@@ -22,6 +22,7 @@
 #include <cctype>
 #include <cmath>
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -30,12 +31,9 @@ public:
   /**
    * Constructs a nanoExprParser object and initializes predefined constants.
    *
-   * This constructor reserves space in the constants vector to prevent
-   * reallocation, which could invalidate pointers stored in the variables map.
-   * It also initializes the parser with some mathematical constants.
+   * It initializes the parser with some mathematical constants.
    */
   nanoExprParser() {
-    constants.reserve(5); // so that the address T* in the map 'variables' will not change
     addConstant("pi", 3.14159265358979323846);
     addConstant("e", 2.71828182845904523536);
     addConstant("phi", 1.61803398874989484820);
@@ -50,11 +48,11 @@ public:
    */
   bool parse(const std::string &expr, T &result) {
     this->expr = expr;
+    pos        = 0;
+    has_error  = false;
+    result     = parse_expression();
     skip_whitespace();
-    pos    = 0;
-    result = parse_expression();
-    //return pos == (expr.size() - 1);
-    return pos >= expr.size();
+    return !has_error && pos == this->expr.size();
   }
 
   /**
@@ -78,227 +76,132 @@ public:
    */
   void addConstant(const std::string &name, T value) {
     if (variables.find(name) != variables.end()) { return; }
-    constants.push_back(value);
-    variables[name] = &(constants[constants.size() - 1]);
+    constants.push_back(std::make_shared<T>(value)); // so that its address never changes
+    variables[name] = constants.back().get();
   }
 
 private:
   std::string expr;
-  size_t pos;
+  size_t pos{0};
+  bool has_error{false};
   std::map<std::string, T *> variables;
-  std::vector<T> constants;
+  std::vector<std::shared_ptr<T>> constants;
 
-  /**
-   * Parses a mathematical expression and returns the result.
-   *
-   * This function parses a mathematical expression given in the string
-   * 'expr'. The expression is expected to be a sequence of one or more
-   * terms separated by '+' or '-' operators. The function returns the
-   * result of the expression.
-   *
-   * The function sets the position 'pos' to the end of the expression if
-   * the expression is not valid.
-   */
+  // expression = term { (+|-) term }
   T parse_expression() {
     T result = parse_term();
-    while (true) {
-      char c = get_next_char();
-      if (c == '+') {
-        result += parse_term();
-      } else if (c == '-') {
-        result -= parse_term();
-      } else {
-        unget_char();
-        break;
-      }
+    while (!has_error) {
+      if (match('+')) result += parse_term();
+      else if (match('-')) result -= parse_term();
+      else break;
     }
     return result;
   }
 
-  /**
-   * Parses a term and returns the result.
-   *
-   * This function parses a term given in the string 'expr'. The term is
-   * expected to be a sequence of one or more factors separated by '*' or '/'
-   * operators. The function returns the result of the expression.
-   *
-   * The function sets the position 'pos' to the end of the expression if
-   * the expression is not valid.
-   */
+  // term = power { (*|/) power }
   T parse_term() {
-    T result = parse_factor();
-    while (true) {
-      char c = get_next_char();
-      if (c == '^') {
-        T exponent = parse_factor();
-        result     = std::pow(result, exponent);
-      } else if (c == '*') {
-        result *= parse_factor();
-      } else if (c == '/') {
-        T denominator = parse_factor();
-        if (denominator == 0) {
-          pos = expr.size(); // set position to end of expression to indicate error
-          return 0;
-        }
+    T result = parse_power();
+    while (!has_error) {
+      if (match('*')) {
+        result *= parse_power();
+      } else if (match('/')) {
+        T denominator = parse_power();
+        if (denominator == 0) return error();
         result /= denominator;
       } else {
-        unget_char();
         break;
       }
     }
     return result;
   }
 
-  /**
-   * Parses a factor and returns the result.
-   *
-   * This function parses a factor given in the string 'expr'. The factor is
-   * expected to be a number, a variable, or a function of the form func(number)
-   * where func is 'sqrt', 'sin', 'cos', 'tan', 'exp', 'log', 'log10', or 'pow'.
-   * The function returns the result of the expression.
-   *
-   * The function sets the position 'pos' to the end of the expression if
-   * the expression is not valid.
-   */
+  // power = factor [ ^ power ]
+  T parse_power() {
+    T base = parse_factor();
+    if (!has_error && match('^')) return std::pow(base, parse_power());
+    return base;
+  }
+
+  // factor = (+|-) factor | ( expression ) | function | variable | number
   T parse_factor() {
-    char c = get_next_char();
-    if (c == '(') {
-      T result = parse_expression();
-      if (get_next_char() != ')') {
-        pos = expr.size(); // set position to end of expression to indicate error
-        return 0;
-      }
-      return result;
-    } else if (c == '-') {
-      return -parse_factor();
-    } else if (c == '+') {
-      return parse_factor();
-    } else if (isalpha(c)) {
-      std::string func;
-      func += c;
-      while (isalpha(c = get_next_char())) { func += c; }
-      if (c == '(') {
-        if (func == "sqrt") {
-          return std::sqrt(parse_factor());
-        } else if (func == "sin") {
-          return std::sin(parse_factor());
-        } else if (func == "cos") {
-          return std::cos(parse_factor());
-        } else if (func == "tan") {
-          return std::tan(parse_factor());
-        } else if (func == "exp") {
-          return std::exp(parse_factor());
-        } else if (func == "log") {
-          return std::log(parse_factor());
-        } else if (func == "log10") {
-          return std::log10(parse_factor());
-        } else if (func == "pow") {
-          T base = parse_factor();
-          if (get_next_char() != ',') {
-            pos = expr.size(); // set position to end of expression to indicate error
-            return 0;
-          }
-          T exponent = parse_factor();
-          if (get_next_char() != ')') {
-            pos = expr.size(); // set position to end of expression to indicate error
-            return 0;
-          }
-          return std::pow(base, exponent);
-        }
-      } else {
-        unget_char();
-        // return parse_number();
-        if (variables.find(func) != variables.end()) {
-          // std::cout << "'" << func << "' = " << *variables[func] << std::endl;
-          return *variables[func];
-        } else {
-          return parse_number();
-        }
-      }
-    } else {
-      unget_char();
-      return parse_number();
+    if (match('+')) return parse_factor();
+    if (match('-')) return -parse_factor();
+    if (match('(')) {
+      T value = parse_expression();
+      if (!match(')')) return error();
+      return value;
     }
 
-    // Add this line to handle unknown function names
-    pos = expr.size(); // set position to end of expression to indicate error
-    return 0;
+    if (std::isalpha((unsigned char)peek()) || peek() == '_') {
+      std::string name;
+      while (std::isalnum((unsigned char)peek()) || peek() == '_') { name += expr[pos++]; }
+      if (match('(')) return parse_function(name);
+      auto it = variables.find(name);
+      if (it != variables.end()) return *(it->second);
+      return error(); // unknown variable
+    }
+
+    return parse_number();
   }
 
-  /**
-   * Parses a number from the expression and returns it.
-   *
-   * This can be either an integer or a floating point number, and can be
-   * optionally followed by an exponent.
-   *
-   * @returns The parsed number. If the number is not valid, returns 0 and
-   *   sets pos to the end of the expression to indicate an error.
-   */
+  // The opening parenthesis has already been read
+  T parse_function(const std::string &func) {
+    T arg = parse_expression();
+    if (func == "pow") {
+      if (!match(',')) return error();
+      T exponent = parse_expression();
+      if (!match(')')) return error();
+      return std::pow(arg, exponent);
+    }
+    if (!match(')')) return error();
+
+    if (func == "sqrt") return std::sqrt(arg);
+    if (func == "sin") return std::sin(arg);
+    if (func == "cos") return std::cos(arg);
+    if (func == "tan") return std::tan(arg);
+    if (func == "exp") return std::exp(arg);
+    if (func == "log") return std::log(arg);
+    if (func == "log10") return std::log10(arg);
+    return error(); // unknown function
+  }
+
   T parse_number() {
-    T result      = 0;
-    bool negative = false;
-    char c        = get_next_char();
-    if (c == '-') {
-      negative = true;
-      c        = get_next_char();
+    size_t start = pos;
+    while (std::isdigit((unsigned char)peek()) || peek() == '.') { pos++; }
+    if (pos > start && (peek() == 'e' || peek() == 'E')) {
+      pos++;
+      if (peek() == '+' || peek() == '-') pos++;
+      while (std::isdigit((unsigned char)peek())) { pos++; }
     }
-    while (c >= '0' && c <= '9') {
-      result = result * 10 + (c - '0');
-      c      = get_next_char();
-    }
-    if (c == '.') {
-      T fraction    = 0;
-      T denominator = 1;
-      c             = get_next_char();
-      while (c >= '0' && c <= '9') {
-        fraction = fraction * 10 + (c - '0');
-        denominator *= 10;
-        c = get_next_char();
-      }
-      result += static_cast<T>(fraction) / static_cast<T>(denominator);
-    }
-    if (c == 'e' || c == 'E') {
-      bool exp_negative = false;
-      c                 = get_next_char();
-      if (c == '-') {
-        exp_negative = true;
-        c            = get_next_char();
-      } else if (c == '+') {
-        c = get_next_char();
-      }
-      int exponent = 0;
-      while (c >= '0' && c <= '9') {
-        exponent = exponent * 10 + (c - '0');
-        c        = get_next_char();
-      }
-      result *= std::pow(10, exp_negative ? -exponent : exponent);
-    }
-    unget_char();
-    return negative ? -result : result;
+    try {
+      size_t used  = 0;
+      double value = std::stod(expr.substr(start, pos - start), &used);
+      if (used != pos - start) return error();
+      return static_cast<T>(value);
+    } catch (...) { return error(); }
   }
 
-  /**
-   * Retrieves the next character in the expression, skipping over any whitespace.
-   *
-   * @returns The next character in the expression, or '\0' if the end of the
-   *   expression has been reached.
-   */
-  char get_next_char() {
+  char peek() const {
+    return (pos < expr.size()) ? expr[pos] : '\0';
+  }
+
+  // Skip the spaces, then read the character c if it is the next one
+  bool match(char c) {
     skip_whitespace();
-    if (pos >= expr.size()) { return '\0'; }
-    return expr[pos++];
+    if (pos < expr.size() && expr[pos] == c) {
+      pos++;
+      return true;
+    }
+    return false;
   }
 
-  void unget_char() {
-    if (pos > 0) { pos--; }
-  }
-
-  /**
-   * Skips over any whitespace characters in the expression, incrementing the
-   * parse position as it goes.
-   */
   void skip_whitespace() {
-    while (pos < expr.size() && std::isspace(expr[pos])) { pos++; }
+    while (pos < expr.size() && std::isspace((unsigned char)expr[pos])) { pos++; }
+  }
+
+  T error() {
+    has_error = true;
+    return 0;
   }
 };
 

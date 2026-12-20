@@ -16,6 +16,11 @@
 #ifndef GRID2_HPP
 #define GRID2_HPP
 
+#include <algorithm>
+#include <cstddef>
+#include <iostream>
+#include <vector>
+
 // =============================================
 // A two-dimentional grid (Simplified 2D matrix)
 // =============================================
@@ -23,7 +28,7 @@
 // Grid nrows x ncols
 template <class T> class grid2 {
 public:
-  vector<T> Data;
+  std::vector<T> Data;
   size_t nrows, ncols;
 
   grid2() : nrows(0), ncols(0) {}
@@ -39,27 +44,29 @@ public:
     std::fill(Data.begin(), Data.end(), val);
   }
 
-  T &operator()(size_t r, size_t c) {
+  typename std::vector<T>::reference operator()(size_t r, size_t c) {
     return Data[c * nrows + r];
   }
 
-  const T &operator()(size_t r, size_t c) const {
+  typename std::vector<T>::const_reference operator()(size_t r, size_t c) const {
     return Data[c * nrows + r];
   }
 
   // input/output
-  friend ostream &operator<<(ostream &pStr, const grid2 &Grd) {
-    for (size_t i = 0; i < Grd.Data.size() - 1; ++i) pStr << Grd.Data[i] << ' ';
-    pStr << Grd.Data[Grd.Data.size() - 1];
+  friend std::ostream &operator<<(std::ostream &pStr, const grid2 &Grd) {
+    for (size_t i = 0; i < Grd.Data.size(); ++i) {
+      if (i > 0) pStr << ' ';
+      pStr << Grd.Data[i];
+    }
     return pStr;
   }
 
-  friend istream &operator>>(istream &pStr, grid2 &Grd) {
+  // The grid must have the right sizes before reading the values (they are not stored in the stream)
+  friend std::istream &operator>>(std::istream &pStr, grid2 &Grd) {
     T val;
-    Grd.Data.clear();
-    for (size_t i = 0; i < Grd.Data.size() - 1; ++i) {
-      pStr >> val;
-      Grd.Data.push_back(val);
+    for (size_t i = 0; i < Grd.Data.size(); ++i) {
+      if (!(pStr >> val)) break;
+      Grd.Data[i] = val;
     }
     return pStr;
   }

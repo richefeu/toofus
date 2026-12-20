@@ -19,6 +19,7 @@ public:
     insert(object, root, 0);
   }
 
+  /// @remark An object that overlaps several nodes can be found more than once
   std::vector<AABB_2D> query(const AABB_2D &range) const {
     std::vector<AABB_2D> result;
     query(range, root, result);
@@ -48,21 +49,22 @@ private:
   std::unique_ptr<TreeNode> root;
 
   void insert(const AABB_2D &object, std::unique_ptr<TreeNode> &node, int depth) {
-    if (depth >= MAX_DEPTH || !node->bounds.intersect(object)) return;
+    if (!node->bounds.intersect(object)) return;
 
-    if (node->objects.size() < MAX_CAPACITY) {
+    // At the maximum depth, the nodes are no more divided (they can hold more than MAX_CAPACITY objects)
+    if (static_cast<int>(node->objects.size()) < MAX_CAPACITY || depth + 1 >= MAX_DEPTH) {
       node->objects.push_back(object);
       return;
     }
 
-    if (node->children[0] == nullptr) { splitNode(node); }
+    if (node->children[0] == nullptr) { splitNode(node, depth); }
 
     for (auto &child : node->children) { insert(object, child, depth + 1); }
   }
 
-  void splitNode(std::unique_ptr<TreeNode> &node) {
+  void splitNode(std::unique_ptr<TreeNode> &node, int depth) {
     const double xMid = (node->bounds.min.x + node->bounds.max.x) / 2;
-    const double yMid = (node->bounds.min.y + node->bounds.max.x) / 2;
+    const double yMid = (node->bounds.min.y + node->bounds.max.y) / 2;
 
     node->children[0] = std::make_unique<TreeNode>(AABB_2D(node->bounds.min.x, xMid, node->bounds.min.y, yMid));
     node->children[1] = std::make_unique<TreeNode>(AABB_2D(xMid, node->bounds.max.x, node->bounds.min.y, yMid));
@@ -70,7 +72,7 @@ private:
     node->children[3] = std::make_unique<TreeNode>(AABB_2D(xMid, node->bounds.max.x, yMid, node->bounds.max.y));
 
     for (const auto &obj : node->objects) {
-      for (auto &child : node->children) { insert(obj, child, 0); }
+      for (auto &child : node->children) { insert(obj, child, depth + 1); }
     }
 
     node->objects.clear();

@@ -17,6 +17,7 @@
 #define FITTINGTOOLS_HPP
 
 #include <cmath>
+#include <cstring>
 #include <functional>
 #include <iostream>
 #include <map>
@@ -61,9 +62,16 @@ struct LeastSquare {
   }
 };
 
+// To compare the names themselves (not their addresses)
+struct FuncNameLess {
+  bool operator()(const char *a, const char *b) const {
+    return std::strcmp(a, b) < 0;
+  }
+};
+
 struct LSfit {
   LeastSquare LS;
-  static std::map<const char *, std::function<paramFunc(std::vector<double> &)>> FuncDataBase;
+  static std::map<const char *, std::function<paramFunc(std::vector<double> &)>, FuncNameLess> FuncDataBase;
 
   LSfit() {}
   LSfit(std::vector<double> &X, std::vector<double> &Y, std::vector<double> &Params, paramFunc Func) {
@@ -79,7 +87,7 @@ struct LSfit {
 
   double run(std::vector<double> &X, std::vector<double> &Y, std::vector<double> &Params, paramFunc Func) {
     LS.func = Func;
-    for (size_t i = 0; i < Params.size(); i++) LS.params.push_back(Params[i]);
+    LS.params = Params;
     LS.plugData(X, Y);
 
     Powell<LeastSquare> powell(LS);
@@ -90,9 +98,9 @@ struct LSfit {
   }
 
   double run(std::vector<double> &X, std::vector<double> &Y, std::vector<double> &Params, const char *FuncName) {
-    LS.func = LSfit::FuncDataBase[FuncName](Params);
+    LS.func = LSfit::FuncDataBase.at(FuncName)(Params); // throws std::out_of_range if the name is unknown
 
-    for (size_t i = 0; i < Params.size(); i++) LS.params.push_back(Params[i]);
+    LS.params = Params;
     LS.plugData(X, Y);
 
     Powell<LeastSquare> powell(LS);
@@ -118,80 +126,84 @@ struct LSfit {
 };
 
 // ===========================================================================================
-std::map<const char *, std::function<paramFunc(std::vector<double> &Params)>> LSfit::FuncDataBase = {
-    {"linear",
-     [](std::vector<double> &Params) -> paramFunc {
-       if (Params.size() < 2) {
-         Params.resize(2);
-         Params[0] = 1.0;
-         Params[1] = 0.0;
-       }
-       return [](std::vector<double> &p, double x) -> double { return p[0] + p[1] * x; };
-     }},
+#if __cplusplus >= 201703L
+inline // so that the header can be included in several compilation units
+#endif
+    std::map<const char *, std::function<paramFunc(std::vector<double> &Params)>, FuncNameLess>
+        LSfit::FuncDataBase = {
+            {"linear",
+             [](std::vector<double> &Params) -> paramFunc {
+               if (Params.size() < 2) {
+                 Params.resize(2);
+                 Params[0] = 1.0;
+                 Params[1] = 0.0;
+               }
+               return [](std::vector<double> &p, double x) -> double { return p[0] + p[1] * x; };
+             }},
 
-    {"poly2",
-     [](std::vector<double> &Params) -> paramFunc {
-       if (Params.size() < 3) {
-         Params.resize(3);
-         Params[0] = 1.0;
-         Params[1] = 0.0;
-         Params[2] = 0.0;
-       }
-       return [](std::vector<double> &p, double x) -> double { return p[0] + p[1] * x + p[2] * x * x; };
-     }},
+            {"poly2",
+             [](std::vector<double> &Params) -> paramFunc {
+               if (Params.size() < 3) {
+                 Params.resize(3);
+                 Params[0] = 1.0;
+                 Params[1] = 0.0;
+                 Params[2] = 0.0;
+               }
+               return [](std::vector<double> &p, double x) -> double { return p[0] + p[1] * x + p[2] * x * x; };
+             }},
 
-    {"poly3",
-     [](std::vector<double> &Params) -> paramFunc {
-       if (Params.size() < 4) {
-         Params.resize(4);
-         Params[0] = 1.0;
-         Params[1] = 0.0;
-         Params[2] = 0.0;
-         Params[3] = 0.0;
-       }
-       return [](std::vector<double> &p, double x) -> double {
-         double xx = x * x;
-         return p[0] + p[1] * x + p[2] * xx + p[3] * xx * x;
-       };
-     }},
+            {"poly3",
+             [](std::vector<double> &Params) -> paramFunc {
+               if (Params.size() < 4) {
+                 Params.resize(4);
+                 Params[0] = 1.0;
+                 Params[1] = 0.0;
+                 Params[2] = 0.0;
+                 Params[3] = 0.0;
+               }
+               return [](std::vector<double> &p, double x) -> double {
+                 double xx = x * x;
+                 return p[0] + p[1] * x + p[2] * xx + p[3] * xx * x;
+               };
+             }},
 
-    {"poly4",
-     [](std::vector<double> &Params) -> paramFunc {
-       if (Params.size() < 5) {
-         Params.resize(5);
-         Params[0] = 1.0;
-         Params[1] = 0.0;
-         Params[2] = 0.0;
-         Params[3] = 0.0;
-         Params[4] = 0.0;
-       }
-       return [](std::vector<double> &p, double x) -> double {
-         double xx = x * x;
-         return p[0] + p[1] * x + p[2] * xx + p[3] * xx * x + p[4] * xx * xx;
-       };
-     }},
+            {"poly4",
+             [](std::vector<double> &Params) -> paramFunc {
+               if (Params.size() < 5) {
+                 Params.resize(5);
+                 Params[0] = 1.0;
+                 Params[1] = 0.0;
+                 Params[2] = 0.0;
+                 Params[3] = 0.0;
+                 Params[4] = 0.0;
+               }
+               return [](std::vector<double> &p, double x) -> double {
+                 double xx = x * x;
+                 return p[0] + p[1] * x + p[2] * xx + p[3] * xx * x + p[4] * xx * xx;
+               };
+             }},
 
-    {"power",
-     [](std::vector<double> &Params) -> paramFunc {
-       if (Params.size() < 2) {
-         Params.resize(2);
-         Params[0] = 1.0;
-         Params[1] = 1.0;
-       }
-       return [](std::vector<double> &p, double x) -> double { return p[0] * pow(x, p[1]); };
-     }},
+            {"power",
+             [](std::vector<double> &Params) -> paramFunc {
+               if (Params.size() < 2) {
+                 Params.resize(2);
+                 Params[0] = 1.0;
+                 Params[1] = 1.0;
+               }
+               return [](std::vector<double> &p, double x) -> double { return p[0] * pow(x, p[1]); };
+             }},
 
-    {"exponential", [](std::vector<double> &Params) -> paramFunc {
-       if (Params.size() < 2) {
-         Params.resize(2);
-         Params[0] = 1.0;
-         Params[1] = 1.0;
-       }
-       return [](std::vector<double> &p, double x) -> double { return p[0] * exp(p[1] * x); };
-     }}};
+            {"exponential", [](std::vector<double> &Params) -> paramFunc {
+               if (Params.size() < 2) {
+                 Params.resize(2);
+                 Params[0] = 1.0;
+                 Params[1] = 1.0;
+               }
+               return [](std::vector<double> &p, double x) -> double { return p[0] * exp(p[1] * x); };
+             }}};
 
 // ===========================================================================================
-void LSfit::add_trigo() {
+inline void LSfit::add_trigo() {
   LSfit::FuncDataBase.insert({"cos", [](std::vector<double> &Params) -> paramFunc {
                                 if (Params.size() < 4) {
                                   Params.resize(4);
@@ -206,7 +218,7 @@ void LSfit::add_trigo() {
                               }});
 }
 // ===========================================================================================
-void LSfit::add_distributions() {
+inline void LSfit::add_distributions() {
   LSfit::FuncDataBase.insert({"cauchy_cdf", [](std::vector<double> &Params) -> paramFunc {
                                 if (Params.size() < 2) {
                                   Params.resize(2);

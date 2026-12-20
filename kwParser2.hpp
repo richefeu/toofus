@@ -54,6 +54,16 @@ public:
   kwParser() = default;
   explicit kwParser(bool warn) : warn_(warn) {}
 
+  // kwMap est une référence sur kwMap_ : elle doit toujours désigner la map de l'objet lui-même,
+  // et non celle de l'objet copié
+  kwParser(const kwParser &other) : breakStr_(other.breakStr_), warn_(other.warn_), kwMap_(other.kwMap_) {}
+  kwParser &operator=(const kwParser &other) {
+    breakStr_ = other.breakStr_;
+    warn_     = other.warn_;
+    kwMap_    = other.kwMap_;
+    return *this;
+  }
+
   // -------------------------------------------------------------------------
   // Enregistrement de mots-clés
   //

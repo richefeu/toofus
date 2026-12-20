@@ -49,20 +49,8 @@ public:
    *
    * @param obb The OBB object to copy from.
    */
-  OBB(const OBB &obb) : center(obb.center), extent(obb.extent) {
-    e[0] = obb.e[0];
-    e[1] = obb.e[1];
-    e[2] = obb.e[2];
-  }
-
-  OBB &operator=(const OBB &obb) {
-    center = obb.center;
-    e[0]   = obb.e[0];
-    e[1]   = obb.e[1];
-    e[2]   = obb.e[2];
-    extent = obb.extent;
-    return (*this);
-  }
+  OBB(const OBB &obb)            = default;
+  OBB &operator=(const OBB &obb) = default;
 
   /**
    * Increase the size of the OBB by a given amount.
@@ -119,7 +107,7 @@ public:
    *
    * @return A quaternion representing the OBB's orientation.
    */
-  quat getQuaternion() {
+  quat getQuaternion() const {
     // Compute quaternion components directly from orthonormal vectors
     double tr = e[0].x + e[1].y + e[2].z;
     if (tr > 0) {

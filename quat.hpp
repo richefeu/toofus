@@ -21,7 +21,10 @@
 /// @author Vincent Richefeu <Vincent.Richefeu@3sr-grenoble.fr>, Lab 3SR, Grenoble University
 /// @date 2009-2010
 
+#include <algorithm>
 #include <chrono>
+#include <cmath>
+#include <random>
 
 #include "mat9.hpp"
 
@@ -35,16 +38,11 @@ public:
   quat(double X, double Y, double Z, double S) : v(X, Y, Z), s(S) {} // Take care of order
   quat(const vec3r &V, const double S) : v(V), s(S) {} // Be carreful! This is NOT axis with angle of rotation!!
 
-  quat(const quat &Q) : v(Q.v), s(Q.s) {} // copy Ctor
+  quat(const quat &Q)            = default;
+  quat &operator=(const quat &Q) = default;
 
   static quat identity() {
     return quat(0.0, 0.0, 0.0, 1.0);
-  }
-
-  quat &operator=(const quat &Q) {
-    v = Q.v;
-    s = Q.s;
-    return (*this);
   }
 
   quat &operator+=(const quat &a) {
@@ -102,17 +100,24 @@ public:
   }
 
   /// @brief Return the time derivative of the quaternion
-  quat dot(const vec3r &omega) {
+  quat dot(const vec3r &omega) const {
     quat q(0.5 * (omega.y * v.z - omega.z * v.y + omega.x * s), 0.5 * (omega.z * v.x - omega.x * v.z + omega.y * s),
            0.5 * (omega.x * v.y - omega.y * v.x + omega.z * s), -0.5 * (omega * v));
     return q;
   }
 
   /// @brief Return the time second-derivative of the quaternion
-  quat ddot(const vec3r &omega, const vec3r &domega) {
+  ///
+  /// @remark The scalar part had the wrong sign in its term that depends on the squared velocity. Define
+  ///         TOOFUS_LEGACY_NUMERICS before the include to get the old values back.
+  quat ddot(const vec3r &omega, const vec3r &domega) const {
     quat q1(s * domega + cross(domega, v), -domega * v); // remark: ctor is quat(v, s)
     vec3r c = cross(omega, v);
+#ifdef TOOFUS_LEGACY_NUMERICS
     quat q2(-(omega * v) * omega + cross(omega, s * omega + c), omega * (s * omega + c));
+#else
+    quat q2(-(omega * v) * omega + cross(omega, s * omega + c), -(omega * (s * omega + c)));
+#endif
     q1 += (q2 *= 0.5);
     q1 *= 0.5;
     return q1;
@@ -150,7 +155,8 @@ public:
 
   /// @brief Return the rotation angle
   double get_angle() const {
-    return (2.0 * acos(s));
+    // s is clamped because round-off errors can make it slightly larger than 1 (acos would return nan)
+    return (2.0 * acos(std::max(-1.0, std::min(1.0, s))));
   }
 
   /// @brief Return Pitch angle (with respect to axis x)
@@ -160,7 +166,7 @@ public:
 
   /// @brief Return Yaw angle (with respect to axis y)
   double get_Yaw() const {
-    return asin(-2.0 * (v.x * v.z - s * v.y));
+    return asin(std::max(-1.0, std::min(1.0, -2.0 * (v.x * v.z - s * v.y))));
   }
 
   /// @brief Return Roll angle (with respect to axis z)
@@ -243,7 +249,7 @@ public:
   /// @param[in] V1 The input vector to be rotated by the quaternion.
   /// @param[out] twist The twist component of the decomposition.
   /// @param[out] swing The swing component of the decomposition.
-  void TwistSwingDecomp(const vec3r &V1, quat &twist, quat &swing) {
+  void TwistSwingDecomp(const vec3r &V1, quat &twist, quat &swing) const {
     vec3r V2 = (*this) * V1; // V2 is obtained by rotating V1 (by means of the 'this' quaternion)
     swing.set_from_to(V1, V2);
     twist = (*this) * swing.get_conjugated();
@@ -254,7 +260,7 @@ public:
   /// @param[in] V1 The input vector to be rotated by the quaternion.
   /// @param[out] swing The swing component of the decomposition.
   /// @param[out] twist The twist component of the decomposition.
-  void SwingTwistDecomp(const vec3r &V1, quat &swing, quat &twist) {
+  void SwingTwistDecomp(const vec3r &V1, quat &swing, quat &twist) const {
     vec3r V2 = (*this) * V1;
     swing.set_from_to(V1, V2);
     twist = swing.get_conjugated() * (*this);
@@ -398,8 +404,12 @@ public:
    * @note The input matrix must be a valid rotation matrix.
    * @see http://www.euclideanspace.com/maths/geometry/rotations/conversions/matrixToQuaternion/index.htm
    * @remark: Q or -Q can be set
+   *
+   * @remark Until December 2026, the sign of the scalar part was wrong when the x component was dominant (return
+   *         value 2), so that the opposite rotation was set. Define TOOFUS_LEGACY_NUMERICS before the include to get
+   *         the old values back (only useful to reproduce old computations).
    */
-  int set_rot_matrix(double m[]) {
+  int set_rot_matrix(const double m[]) {
     double tr = m[0] + m[4] + m[8];
 
     if (tr > 0) {
@@ -411,7 +421,11 @@ public:
       return 1;
     } else if ((m[0] > m[4]) & (m[0] > m[8])) {
       double S = sqrt(1.0 + m[0] - m[4] - m[8]) * 2.0; // S = 4 * qx
-      s        = (m[5] - m[7]) / S;
+#ifdef TOOFUS_LEGACY_NUMERICS
+      s = (m[5] - m[7]) / S;
+#else
+      s = (m[7] - m[5]) / S;
+#endif
       v.x      = 0.25 * S;
       v.y      = (m[1] + m[3]) / S;
       v.z      = (m[2] + m[6]) / S;
@@ -526,7 +540,7 @@ namespace {
  * This function converts the quaternion \p q to an OpenGL matrix.
  * The user is responsible for allocating enough memory for the matrix.
  */
-template <typename floatType> void quat2GLMatrix(quat &q, floatType *pMatrix) {
+template <typename floatType> void quat2GLMatrix(const quat &q, floatType *pMatrix) {
   // Make sure the matrix has allocated memory to store the rotation data
   if (!pMatrix) return;
 

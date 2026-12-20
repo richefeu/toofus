@@ -107,7 +107,7 @@ public:
   void update(size_t x, std::ostream &os = std::cerr) {
     if ((x != nmax) && (x % (nmax / 100 + 1) != 0)) return;
 
-    float ratio = (float)x / (float)(nmax);
+    float ratio = (nmax > 0) ? (float)x / (float)(nmax) : 1.0f;
     size_t c    = (size_t)std::floor(ratio * width);
 
     os << title << std::setw(3) << (size_t)(ratio * 100) << "% " << openChar;

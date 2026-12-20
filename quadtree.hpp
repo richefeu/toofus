@@ -16,8 +16,11 @@
 #ifndef QUADTREE_HPP
 #define QUADTREE_HPP
 
+#include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <set>
+#include <utility>
 #include <vector>
 
 struct qdt_Point {
@@ -46,7 +49,7 @@ struct qdt_Circle {
   /// This function checks if a point is inside the circle. The point is
   /// considered inside the circle if its distance from the center of the
   /// circle is not greater than the circle radius.
-  bool contains(const qdt_Point &p) {
+  bool contains(const qdt_Point &p) const {
     double dx = p.x - x;
     double dy = p.y - y;
     double dd = dx * dx + dy * dy;
@@ -82,7 +85,7 @@ struct qdt_Rectangle {
   ///
   /// \param p The point to check.
   /// \return True if the point is inside the rectangle, false otherwise.
-  bool contains(const qdt_Point &p) {
+  bool contains(const qdt_Point &p) const {
     return !(p.x < xmin || p.x > xmax || p.y < ymin || p.y > ymax);
   }
 
@@ -95,7 +98,7 @@ struct qdt_Rectangle {
   /// \param range The range to check for intersection.
   /// \return True if the rectangle intersects with the given range, false
   ///         otherwise.
-  bool intersects(const qdt_Rectangle &range) {
+  bool intersects(const qdt_Rectangle &range) const {
     return !(xmin > range.xmax || xmax < range.xmin || ymin > range.ymax || ymax < range.ymin);
   }
 
@@ -110,10 +113,10 @@ struct qdt_Rectangle {
   /// \param c The circle to check for intersection.
   /// \return True if the rectangle intersects with the given circle, false
   ///         otherwise.
-  bool intersects(const qdt_Circle &c) {
+  bool intersects(const qdt_Circle &c) const {
     double dx = c.x - std::max(xmin, std::min(c.x, xmax));
     double dy = c.y - std::max(ymin, std::min(c.y, ymax));
-    return (dx * dx + dy * dy) < (c.r * c.r);
+    return (dx * dx + dy * dy) <= (c.r * c.r); // <= for consistency with qdt_Circle::contains
   }
 };
 
@@ -129,6 +132,11 @@ private:
   QuadTree *xmax_ymin;
   QuadTree *xmax_ymax;
   QuadTree *xmin_ymax;
+
+  // A node at the maximum depth is no more divided, it can hold more than 'capacity' points.
+  // Without this limit, the subdivision never ends if more than 'capacity' points are at the same position
+  static constexpr int maxDepth = 48;
+  int depth{0};
 
   /// \brief Subdivide the current quadtree node into four smaller quadrants.
   ///
@@ -150,30 +158,19 @@ private:
     xmax_ymin = new QuadTree(xmid, ymin, xmax, ymid, capacity);
     xmax_ymax = new QuadTree(xmid, ymid, xmax, ymax, capacity);
     xmin_ymax = new QuadTree(xmin, ymid, xmid, ymax, capacity);
-    divided   = true;
+    xmin_ymin->depth = xmax_ymin->depth = xmax_ymax->depth = xmin_ymax->depth = depth + 1;
+
+    divided = true;
   }
 
-  /// \brief Recursively deletes all nodes in the quadtree.
-  ///
-  /// This function traverses the quadtree starting from the given node,
-  /// recursively deleting all child nodes and then the node itself. This
-  /// ensures that all dynamically allocated memory used by the quadtree
-  /// is properly deallocated.
-  ///
-  /// \param node The root node of the subtree to delete. If nullptr, the
-  ///             function does nothing.
-  void deleteTree(QuadTree *node) {
-    if (node == nullptr) return;
-
-    // first delete both subtrees
-    deleteTree(node->xmin_ymin);
-    deleteTree(node->xmax_ymin);
-    deleteTree(node->xmax_ymax);
-    deleteTree(node->xmin_ymax);
-
-    // then delete the node
-    delete node;
-    node = nullptr;
+  /// \brief Deletes the four child nodes (and, recursively, all the nodes below).
+  void deleteChildren() {
+    delete xmin_ymin;
+    delete xmax_ymin;
+    delete xmax_ymax;
+    delete xmin_ymax;
+    xmin_ymin = xmax_ymin = xmax_ymax = xmin_ymax = nullptr;
+    divided                                       = false;
   }
 
 public:
@@ -199,7 +196,7 @@ public:
   ///
   /// \param boundary_ The rectangle boundary of the quadtree node.
   /// \param capacity_ The maximum number of points the quadtree node can hold.
-  QuadTree(qdt_Rectangle &boundary_, size_t capacity_) : boundary(boundary_) {
+  QuadTree(const qdt_Rectangle &boundary_, size_t capacity_) : boundary(boundary_) {
     capacity  = capacity_;
     divided   = false;
     xmin_ymin = xmax_ymin = xmax_ymax = xmin_ymax = nullptr;
@@ -227,18 +224,39 @@ public:
     xmin_ymin = xmax_ymin = xmax_ymax = xmin_ymax = nullptr;
   }
 
+  /// \brief Copy a quadtree (deep copy: the nodes are not shared)
+  QuadTree(const QuadTree &other)
+      : boundary(other.boundary), capacity(other.capacity), points(other.points), divided(other.divided),
+        xmin_ymin(other.xmin_ymin ? new QuadTree(*other.xmin_ymin) : nullptr),
+        xmax_ymin(other.xmax_ymin ? new QuadTree(*other.xmax_ymin) : nullptr),
+        xmax_ymax(other.xmax_ymax ? new QuadTree(*other.xmax_ymax) : nullptr),
+        xmin_ymax(other.xmin_ymax ? new QuadTree(*other.xmin_ymax) : nullptr), depth(other.depth) {}
+
+  QuadTree &operator=(QuadTree other) { // 'other' is a copy
+    std::swap(boundary, other.boundary);
+    std::swap(capacity, other.capacity);
+    std::swap(points, other.points);
+    std::swap(divided, other.divided);
+    std::swap(xmin_ymin, other.xmin_ymin);
+    std::swap(xmax_ymin, other.xmax_ymin);
+    std::swap(xmax_ymax, other.xmax_ymax);
+    std::swap(xmin_ymax, other.xmin_ymax);
+    std::swap(depth, other.depth);
+    return *this;
+  }
+
+  ~QuadTree() {
+    deleteChildren();
+  }
+
   /// \brief Reset the quadtree node to its original state.
   ///
-  /// This function deletes all child nodes, resets the divided flag to false,
+  /// This function removes all the points, deletes all child nodes, resets the divided flag to false,
   /// and sets all child pointers to nullptr. The quadtree node is then
   /// back in its original state, as if it had just been constructed.
   void reset() {
-    deleteTree(xmin_ymin);
-    deleteTree(xmax_ymin);
-    deleteTree(xmax_ymax);
-    deleteTree(xmin_ymax);
-    xmin_ymin = xmax_ymin = xmax_ymax = xmin_ymax = nullptr;
-    divided                                       = false;
+    deleteChildren();
+    points.clear();
   }
 
   /// \brief Reset the quadtree node to its original state with new boundary and capacity.
@@ -258,12 +276,8 @@ public:
     boundary.xmax = xmax_;
     boundary.ymax = ymax_;
     capacity      = capacity_;
-    deleteTree(xmin_ymin);
-    deleteTree(xmax_ymin);
-    deleteTree(xmax_ymax);
-    deleteTree(xmin_ymax);
-    xmin_ymin = xmax_ymin = xmax_ymax = xmin_ymax = nullptr;
-    divided                                       = false;
+    deleteChildren();
+    points.clear();
   }
 
   /// \brief Insert a point into the quadtree node.
@@ -277,10 +291,10 @@ public:
   /// \param point The point to be inserted.
   ///
   /// \return true if the point was inserted, false otherwise.
-  bool insert(qdt_Point &point) {
+  bool insert(const qdt_Point &point) {
     if (!boundary.contains(point)) { return false; }
 
-    if (points.size() < capacity) {
+    if (points.size() < capacity || depth >= maxDepth) {
       points.push_back(point);
       return true;
     } else {
@@ -307,7 +321,7 @@ public:
   ///
   /// \param range The range to search for points in.
   /// \param found The vector of points found in the range.
-  void query(qdt_Rectangle &range, std::vector<qdt_Point> &found) {
+  void query(const qdt_Rectangle &range, std::vector<qdt_Point> &found) {
     if (!boundary.intersects(range)) { return; }
     for (size_t i = 0; i < points.size(); i++) {
       if (range.contains(points[i])) { found.push_back(points[i]); }
@@ -336,7 +350,7 @@ public:
   /// \param range The rectangle range to search for points in.
   /// \param found The set of points found in the range with the specified order.
   /// \param order_min The minimum order of points to be included in the result.
-  void query(qdt_Rectangle &range, std::set<qdt_Point> &found, size_t order_min = 0) {
+  void query(const qdt_Rectangle &range, std::set<qdt_Point> &found, size_t order_min = 0) {
     if (!boundary.intersects(range)) { return; }
     for (size_t i = 0; i < points.size(); i++) {
       if (points[i].order >= order_min && range.contains(points[i])) { found.insert(points[i]); }
@@ -358,7 +372,7 @@ public:
   ///
   /// \param crange The circle range to search for points in.
   /// \param found The vector of points found in the range.
-  void query(qdt_Circle &crange, std::vector<qdt_Point> &found) {
+  void query(const qdt_Circle &crange, std::vector<qdt_Point> &found) {
     if (!boundary.intersects(crange)) { return; }
     for (size_t i = 0; i < points.size(); i++) {
       if (crange.contains(points[i])) { found.push_back(points[i]); }
@@ -387,7 +401,7 @@ public:
   /// \param crange The circle range to search for points in.
   /// \param found The set of points found in the range with the specified order.
   /// \param order_min The minimum order of points to be included in the result.
-  void query(qdt_Circle &crange, std::set<qdt_Point> &found, size_t order_min = 0) {
+  void query(const qdt_Circle &crange, std::set<qdt_Point> &found, size_t order_min = 0) {
     if (!boundary.intersects(crange)) { return; }
     for (size_t i = 0; i < points.size(); i++) {
       if (points[i].order >= order_min && crange.contains(points[i])) { found.insert(points[i]); }
@@ -409,7 +423,7 @@ public:
   ///
   /// \param range The rectangle range to search for points in.
   /// \param found The vector of points found in the range.
-  void query_periodic(qdt_Rectangle &range, std::vector<qdt_Point> &found) {
+  void query_periodic(const qdt_Rectangle &range, std::vector<qdt_Point> &found) {
     double cpyX = 0;
     double cpyY = 0;
     bool cut    = false;
@@ -463,7 +477,7 @@ public:
   ///
   /// \param crange The circle range to search for points in.
   /// \param found The vector of points found in the range.
-  void query_periodic(qdt_Circle &crange, std::vector<qdt_Point> &found) {
+  void query_periodic(const qdt_Circle &crange, std::vector<qdt_Point> &found) {
     double cpyX = 0;
     double cpyY = 0;
     bool cut    = false;

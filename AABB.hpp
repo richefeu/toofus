@@ -142,7 +142,8 @@ public:
 
   AABB(const vec3r &v1, const vec3r &v2) : min(component_min(v1, v2)), max(component_max(v1, v2)) {}
 
-  AABB(const AABB &aabb) : min(aabb.min), max(aabb.max) {}
+  AABB(const AABB &aabb)            = default;
+  AABB &operator=(const AABB &aabb) = default;
 
   /**
     @brief Constructs the AABB to encompass all points in a given cloud.
@@ -151,17 +152,13 @@ public:
                   Initializes the min and max with the first point and iteratively
                   updates to include all points in the cloud.
    */
-  explicit AABB(const std::vector<vec3r> &points) : min(points[0]), max(points[0]) {
+  explicit AABB(const std::vector<vec3r> &points) : min(), max() {
+    if (points.empty()) { return; } // a single point at the origin, as with the default Ctor
+    min = max = points[0];
     for (size_t i = 1; i < points.size(); ++i) {
       min = component_min(min, points[i]);
       max = component_max(max, points[i]);
     }
-  }
-
-  AABB &operator=(const AABB &aabb) {
-    min = aabb.min;
-    max = aabb.max;
-    return (*this);
   }
 
   /**
@@ -169,7 +166,7 @@ public:
           centered at the AABB center
   */
   double getRadius() const {
-    return 0.25 * (max - min).length();
+    return 0.5 * (max - min).length();
   }
 
   vec3r getCenter() const {

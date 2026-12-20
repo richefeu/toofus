@@ -18,6 +18,7 @@
 
 #include <functional>
 #include <string>
+#include <utility>
 #include <vector>
 
 /**
@@ -33,12 +34,19 @@ template <class T> struct Tempo {
   std::function<T(double t)> update;
 
   Tempo() : update(nullptr) {}
-  /*
-  Tempo(const Tempo &cpy) {
-    for (size_t i = 0 ; i < cpy.addresses.size() ; i++) addresses.push_back(cpy.addresses[i]);
-    update = cpy.update;
+
+  // The function set by 'set' sends the values to the addresses of its owner.
+  // So, it has to be attached to the new object when a Tempo is copied
+  Tempo(const Tempo &cpy) : addresses(cpy.addresses), update(cpy.update) {
+    attachUpdater();
   }
-  */
+  Tempo &operator=(const Tempo &cpy) {
+    addresses = cpy.addresses;
+    update    = cpy.update;
+    attachUpdater();
+    return *this;
+  }
+
   ~Tempo() {}
 
   /**
@@ -87,14 +95,7 @@ template <class T> struct Tempo {
       //  p4 |------+       +-----
       //     +------------------------> t
       //            p1     p2
-      update = [this, p1, p2, p3, p4](double t) -> T {
-        if (t >= p1 && t <= p2) {
-          send(p3);
-          return p3;
-        }
-        send(p4);
-        return p4;
-      };
+      update = Updater{this, false, p1, p2, p3, p4};
     } else if (command == "Ramp") {
       //     ^
       //  p4 |        +---------------
@@ -102,21 +103,33 @@ template <class T> struct Tempo {
       //  p3 |------+
       //     +------------------------> t
       //           p1  p2
-      update = [this, p1, p2, p3, p4](double t) -> T {
-        if (t < p1) {
-          send(p3);
-          return p3;
-        }
-        if (t < p2) {
-          // linear interpolation
-          double v = p3 + (p4 - p3) * (t - p1) / (p2 - p1);
-          send(v);
-          return v;
-        }
-        send(p4);
-        return p4;
-      };
+      update = Updater{this, true, p1, p2, p3, p4};
     }
+  }
+
+private:
+  struct Updater {
+    Tempo *owner;
+    bool ramp;
+    double p1, p2;
+    T p3, p4;
+
+    T operator()(double t) const {
+      T value = p4;
+      if (ramp) {
+        if (t < p1) value = p3;
+        else if (t < p2) value = p3 + (p4 - p3) * (t - p1) / (p2 - p1); // linear interpolation
+      } else {
+        if (t >= p1 && t <= p2) value = p3;
+      }
+      owner->send(value);
+      return value;
+    }
+  };
+
+  void attachUpdater() {
+    Updater *updater = update.template target<Updater>();
+    if (updater != nullptr) updater->owner = this;
   }
 };
 

@@ -33,7 +33,7 @@ TEST_CASE("AABB_2D::constructors and assignment") {
 TEST_CASE("AABB_2D::center, radius and point cloud") {
   AABB_2D a(0.0, 2.0, 0.0, 2.0);
   CHECK(a.getCenter() == vec2r(1, 1));
-  CHECK(a.getRadius() == doctest::Approx(0.25 * std::sqrt(8.0)));
+  CHECK(a.getRadius() == doctest::Approx(0.5 * std::sqrt(8.0)));
 
   std::vector<vec2r> cloud = {vec2r(1, 1), vec2r(-2, 0), vec2r(0, 5)};
   AABB_2D b(cloud);

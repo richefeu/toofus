@@ -17,6 +17,7 @@
 #define STACKTRACER_HPP
 
 #include <csignal>
+#include <cstdlib>
 #include <iostream>
 #include <sstream>
 #include <string>
@@ -33,20 +34,19 @@ public:
   /// For example, given "foo(int, double)" might return "foo(int, double)"
   /// or "_ZN3fooEid" depending on the platform.
   static std::string DeMangleCXXName(const std::string &stackString) {
-    const size_t kMaxNameLen = 4096;
-    char function[kMaxNameLen];
     size_t start = stackString.find('(');
     size_t end   = stackString.find('+');
     if (std::string::npos == start || std::string::npos == end) return stackString;
     int status;
     ++start; // puts us pass the '('
     size_t n = end - start;
-    size_t len;
     std::string mangled = stackString.substr(start, n);
-    abi::__cxa_demangle(mangled.c_str(), function, &len, &status);
-    if (0 == status) // demanging successful
-      return std::string(function);
-    // If demangling fails, returned mangled name with some parens
+    char *function      = abi::__cxa_demangle(mangled.c_str(), nullptr, nullptr, &status);
+    if (status == 0 && function != nullptr) { // demangling successful
+      std::string demangled(function);
+      std::free(function);
+      return demangled;
+    }
     return mangled + "()";
   }
 

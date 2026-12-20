@@ -53,7 +53,10 @@ public:
    * @returns The value of the function at x.
    */
   double func(double x) {
-    double F = Lfactor * (x - smoothness * log(1.0 + exp((x - transit) * abruptness)));
+    double X = (x - transit) * abruptness;
+    // log(1 + exp(X)), without overflow when X is large
+    double L = (X > 0.0) ? X + log1p(exp(-X)) : log1p(exp(X));
+    double F = Lfactor * (x - smoothness * L);
     return (F + C) * Cfactor;
   }
 
@@ -65,8 +68,7 @@ public:
    * @returns The derivative of the function at x.
    */
   double deriv(double x) {
-    double expTransit = exp(transit * abruptness);
-    double dfdx       = plateau * expTransit / (transit * (exp(x * abruptness) + expTransit));
+    double dfdx = plateau / (transit * (exp((x - transit) * abruptness) + 1.0));
     return dfdx * Cfactor;
   }
 
@@ -131,7 +133,7 @@ public:
    *          the rate of change of the transition from the initial plateau to the final plateau.
    */
   double deriv(double x) {
-    double a  = exp((x - transit) * abruptness);
+    double a  = exp(-fabs((x - transit) * abruptness)); // a/(1+a)^2 is the same for a and 1/a
     double a1 = a + 1.0;
     return -Ampl * (exp(-transit * abruptness) + 1.0) * a / (smoothness * a1 * a1);
   }

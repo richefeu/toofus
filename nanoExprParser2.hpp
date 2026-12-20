@@ -6,13 +6,13 @@
 #include <cmath>
 #include <iostream>
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
 template <typename T> class nanoExprParser {
 public:
   nanoExprParser() {
-    constants.reserve(5);
     addConstant("pi", 3.14159265358979323846);
     addConstant("e", 2.71828182845904523536);
     addConstant("phi", 1.61803398874989484820);
@@ -35,8 +35,8 @@ public:
 
   void addConstant(const std::string &name, T value) {
     if (variables.find(name) != variables.end()) return;
-    constants.push_back(value);
-    variables[name] = &constants.back();
+    constants.push_back(std::make_shared<T>(value)); // so that its address never changes
+    variables[name] = constants.back().get();
   }
 
   void getValue(std::istream &is, T &value) {
@@ -78,7 +78,7 @@ private:
   bool has_error = false;
 
   std::map<std::string, T *> variables;
-  std::vector<T> constants;
+  std::vector<std::shared_ptr<T>> constants;
 
   /* ================= PARSER ================= */
 
@@ -100,12 +100,19 @@ private:
     return result;
   }
 
+  // By default, '^' has priority over '*' and '/', and it is right-associative: 2*3^2 = 18 and 2^3^2 = 512.
+  // With TOOFUS_LEGACY_NUMERICS, it has the same priority as '*' and '/' (old behavior): 2*3^2 = 36 and 2^3^2 = 64.
   T parse_term() {
+#ifdef TOOFUS_LEGACY_NUMERICS
     T result = parse_factor();
+#else
+    T result = parse_power();
+#endif
 
     while (!has_error) {
       skip_whitespace();
 
+#ifdef TOOFUS_LEGACY_NUMERICS
       if (match('*')) {
         result *= parse_factor();
       } else if (match('/')) {
@@ -118,10 +125,29 @@ private:
       } else {
         break;
       }
+#else
+      if (match('*')) {
+        result *= parse_power();
+      } else if (match('/')) {
+        T denom = parse_power();
+        if (denom == 0) return error();
+        result /= denom;
+      } else {
+        break;
+      }
+#endif
     }
 
     return result;
   }
+
+#ifndef TOOFUS_LEGACY_NUMERICS
+  T parse_power() {
+    T base = parse_factor();
+    if (!has_error && match('^')) return std::pow(base, parse_power());
+    return base;
+  }
+#endif
 
   T parse_factor() {
     skip_whitespace();
@@ -135,7 +161,7 @@ private:
       return value;
     }
 
-    if (std::isalpha(peek())) {
+    if (std::isalpha((unsigned char)peek())) {
       std::string name = parse_identifier();
 
       if (match('(')) { return parse_function(name); }
@@ -225,7 +251,7 @@ private:
 
   std::string parse_identifier() {
     std::string name;
-    while (std::isalnum(peek())) { name += expr[pos++]; }
+    while (std::isalnum((unsigned char)peek())) { name += expr[pos++]; }
     return name;
   }
 
@@ -240,7 +266,7 @@ private:
       pos++;
     }
 
-    while (std::isdigit(peek()) || (!has_dot && peek() == '.')) {
+    while (std::isdigit((unsigned char)peek()) || (!has_dot && peek() == '.')) {
       if (peek() == '.') has_dot = true;
       pos++;
     }
@@ -248,16 +274,20 @@ private:
     if (peek() == 'e' || peek() == 'E') {
       pos++;
       if (peek() == '+' || peek() == '-') pos++;
-      while (std::isdigit(peek())) pos++;
+      while (std::isdigit((unsigned char)peek())) pos++;
     }
 
     if (start == pos) { return error(); }
 
-    return static_cast<T>(std::stod(expr.substr(start, pos - start)));
+    try {
+      return static_cast<T>(std::stod(expr.substr(start, pos - start)));
+    } catch (...) { // e.g., a single '.'
+      return error();
+    }
   }
 
   void skip_whitespace() {
-    while (pos < expr.size() && std::isspace(expr[pos])) pos++;
+    while (pos < expr.size() && std::isspace((unsigned char)expr[pos])) pos++;
   }
 
   T error() {

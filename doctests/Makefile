@@ -6,8 +6,9 @@ SRCS = $(wildcard *.cpp)
 OBJS = $(patsubst %.cpp,$(OBJDIR)/%.o,$(SRCS))
 
 TEST_EXEC = test_app
+LEGACY_EXEC = $(OBJDIR)/legacy_app
 
-all: $(TEST_EXEC)
+all: $(TEST_EXEC) $(LEGACY_EXEC)
 
 $(TEST_EXEC): $(OBJS)
 	$(CXX) $(CXXFLAGS) $^ -o $@
@@ -15,11 +16,16 @@ $(TEST_EXEC): $(OBJS)
 $(OBJDIR)/%.o: %.cpp | $(OBJDIR)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
+# TOOFUS_LEGACY_NUMERICS has to be tested in a separate program
+$(LEGACY_EXEC): legacy/legacy_test.cpp | $(OBJDIR)
+	$(CXX) $(CXXFLAGS) $< -o $@
+
 $(OBJDIR):
 	mkdir -p $(OBJDIR)
 
-run: $(TEST_EXEC)
+run: $(TEST_EXEC) $(LEGACY_EXEC)
 	./$(TEST_EXEC) -s
+	./$(LEGACY_EXEC)
 
 clean:
 	rm -rf $(OBJDIR) $(TEST_EXEC)

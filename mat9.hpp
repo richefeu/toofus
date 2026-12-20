@@ -22,9 +22,14 @@
 /// Lab 3SR, Grenoble University
 
 #include <algorithm>
+#include <cmath>
+#include <cstddef>
 #include <iomanip>
+#include <iostream>
 #include <sstream>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "vec3.hpp"
 
@@ -115,20 +120,9 @@ public:
    *
    * @param M The matrix to be copied.
    */
-  mat9(const mat9 &M) : xx(M.xx), xy(M.xy), xz(M.xz), yx(M.yx), yy(M.yy), yz(M.yz), zx(M.zx), zy(M.zy), zz(M.zz) {}
+  mat9(const mat9 &M) = default;
 
-  mat9 &operator=(const mat9 &M) {
-    xx = M.xx;
-    xy = M.xy;
-    xz = M.xz;
-    yx = M.yx;
-    yy = M.yy;
-    yz = M.yz;
-    zx = M.zx;
-    zy = M.zy;
-    zz = M.zz;
-    return (*this);
-  }
+  mat9 &operator=(const mat9 &M) = default;
 
   /**
    * @brief Returns a 3x3 zero matrix.
@@ -444,9 +438,9 @@ public:
    * @return The inner product of matrices a and b.
    */
   friend double inner_product(const mat9 &a, const mat9 &b) {
-    mat9 bt = b;
-    bt.transpose();
-    return (a * bt).trace();
+    // same as (a * transposed(b)).trace(), without computing the off-diagonal terms
+    return (a.xx * b.xx + a.xy * b.xy + a.xz * b.xz) + (a.yx * b.yx + a.yy * b.yy + a.yz * b.yz) +
+           (a.zx * b.zx + a.zy * b.zy + a.zz * b.zz);
   }
 
   /**
@@ -812,6 +806,18 @@ public:
     /// Compute eigenvectors (stored as columns in V) and corresponding eigenvalues (D)
     /// by assuming the matrix is double and symmetric
     /// See section 11.1 of Numerical Recipes in C for more information.
+    ///
+    /// Remark: until December 2026, a wrong sign in one of the rotations gave relative errors up to about 1%, and the
+    /// convergence thresholds were absolute (wrong for matrices with very small terms, such as inertia of small
+    /// grains). Define TOOFUS_LEGACY_NUMERICS before the include to get the old values back.
+
+#ifdef TOOFUS_LEGACY_NUMERICS
+    const double scale = 1.0;
+#else
+    const double scale = normSup(); // the thresholds are relative to the largest term
+#endif
+    const double tolSum   = 1.0e-15 * scale;
+    const double tolTheta = 1.0e-20 * scale;
 
     int rot = 0;
     // double tresh;
@@ -830,7 +836,7 @@ public:
       double sum = fabs(A[0 * 3 + 1]) + fabs(A[0 * 3 + 2]) + fabs(A[1 * 3 + 2]);
       double thresh;
 
-      if (fabs(sum) < 1.0e-15) { return rot; }
+      if (sum == 0.0 || sum < tolSum) { return rot; }
 
       thresh = (sweep < 4) ? sum * 0.2 / 9.0 : 0.0; // First three sweeps?
 
@@ -840,13 +846,13 @@ public:
 
           // After 4 sweeps, skip the rotation if the
           // off-diagonal element is small.
-          if ((sweep > 4) && (g < 1.0e-15)) A[p * 3 + q] = 0.0;
+          if ((sweep > 4) && (g < tolSum)) A[p * 3 + q] = 0.0;
           else if (fabs(A[p * 3 + q]) > thresh) {
             double h = D[q] - D[p];
             double c, s, t; // cosine, sine, tangent of rotation angle
             double tau;
 
-            if (g < 1.0e-20) t = A[p * 3 + q] / h;
+            if (g < tolTheta) t = A[p * 3 + q] / h;
             else {
               double theta = 0.5 * h / A[p * 3 + q];
               t            = 1.0 / (fabs(theta) + sqrt(1.0 + theta * theta));
@@ -876,7 +882,11 @@ public:
             for (int j = p + 1; j < q; j++) {
               g            = A[p * 3 + j];
               h            = A[j * 3 + q];
+#ifdef TOOFUS_LEGACY_NUMERICS
               A[p * 3 + j] = g - s * (h - g * tau);
+#else
+              A[p * 3 + j] = g - s * (h + g * tau);
+#endif
               A[j * 3 + q] = h + s * (g - h * tau);
             }
 
@@ -916,7 +926,7 @@ public:
    * @param V The matrix in which to store the eigenvectors.
    * @param D The vector in which to store the eigenvalues.
    */
-  void sorted_sym_eigen(mat9<T> &V, vec3<T> &D) {
+  void sorted_sym_eigen(mat9<T> &V, vec3<T> &D) const {
     this->sym_eigen(V, D);
     // sorting (descending order) bubble sort
     if (D.x < D.y) {
@@ -1067,7 +1077,7 @@ template <typename U> mat9<U> dyadic_product(const vec3<U> &a, const vec3<U> &b)
  * @note The points are assumed to have the same type as the matrix
  *       elements.
  */
-template <typename T> mat9<T> CovarianceMatrix(std::vector<vec3<T>> &points) {
+template <typename T> mat9<T> CovarianceMatrix(const std::vector<vec3<T>> &points) {
   vec3<T> mu;
   mat9<T> C;
 

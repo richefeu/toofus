@@ -16,6 +16,7 @@
 #ifndef IODATATABLE_HPP
 #define IODATATABLE_HPP
 
+#include <algorithm>
 #include <fstream>
 #include <iostream>
 #include <sstream>
@@ -31,25 +32,22 @@ template <typename T> void loadDataTable(const char *filename, std::vector<std::
   int nlin = 0;
 
   while (std::getline(ifs, lineStr)) {
-    if (lineStr[0] == '#') continue;
+    if (!lineStr.empty() && lineStr[0] == '#') continue;
+
+    // The columns are separated by any number of spaces, tabulations or commas
+    std::replace(lineStr.begin(), lineStr.end(), ',', ' ');
+    if (lineStr.find_first_not_of(" \t\r") == std::string::npos) continue; // empty line
 
     std::istringstream iss(lineStr);
     if (ncol == 0) {
-      std::string str(lineStr);
-      std::string delims = " \t,";
-      std::size_t current, previous = 0;
-      current = str.find_first_of(delims);
-      ncol++;
-      while (current != std::string::npos) {
-        previous = current + 1;
-        current  = str.find_first_of(delims, previous);
-        ncol++;
-      }
+      std::istringstream first(lineStr);
+      std::string word;
+      while (first >> word) ncol++;
       DataTable.resize(ncol);
     }
 
-    T value;
     for (int c = 0; c < ncol; c++) {
+      T value = T();
       iss >> value;
       DataTable[c].push_back(value);
     }

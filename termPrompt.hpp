@@ -16,6 +16,7 @@
 #ifndef TERMPROMPT_CPP
 #define TERMPROMPT_CPP
 
+#include <cstdio>
 #include <iostream>
 #include <sstream>
 #include <string>
@@ -29,16 +30,20 @@ private:
   std::string input;
   size_t cursorPos;
   struct termios oldt;
+  bool modified{false}; // the terminal has to be restored only if it has been modified
 
   void setupTerminal() {
     struct termios newt;
-    tcgetattr(STDIN_FILENO, &oldt);
+    modified = (tcgetattr(STDIN_FILENO, &oldt) == 0);
+    if (!modified) return; // not a terminal
     newt = oldt;
     newt.c_lflag &= ~(ICANON | ECHO); // Disable line buffering and echo
     tcsetattr(STDIN_FILENO, TCSANOW, &newt);
   }
 
   void restoreTerminal() {
+    if (!modified) return;
+    modified = false;
     tcsetattr(STDIN_FILENO, TCSANOW, &oldt);
   }
 
@@ -99,8 +104,8 @@ public:
     setupTerminal();
     // std::cout << prompt << ": ";
     std::cout << "\033[1m" << prompt << "\033[0m" << ": ";
-    char c;
-    while ((c = getchar()) != '\n') {
+    int c;
+    while ((c = getchar()) != '\n' && c != EOF) {
       if (c == 127 || c == 8) { // Backspace or Delete
         if (cursorPos > 0) {
           moveCursorLeft();
@@ -109,16 +114,16 @@ public:
       } else if (c == 27) { // Escape sequence (arrow keys)
         getchar();          // Skip '['
         c = getchar();
-        handleArrowKeys(c);
+        handleArrowKeys((char)c);
       } else if (c >= 32 && c <= 126) { // Printable ASCII
-        insertChar(c);
+        insertChar((char)c);
       }
     }
     std::cout << std::endl;
     restoreTerminal();
 
     // Parse the input (for numeric types)
-    T value;
+    T value{};
     std::istringstream iss(input);
     iss >> value;
     return value;

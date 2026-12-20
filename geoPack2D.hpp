@@ -16,6 +16,7 @@
 #ifndef GEOPACK2D_HPP
 #define GEOPACK2D_HPP
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <ctime>
@@ -303,6 +304,9 @@ public:
     }
 
     // step 2
+    // some disks may have been placed before
+    const double dvMax = updateBoundaries();
+
     while (active.size() > 0 && sample.size() < (size_t)max) {
       int randIndex   = rand() % active.size();
       int currentDisk = active[randIndex];
@@ -322,8 +326,7 @@ public:
         bool ok = true;
         // boundaries
         if (testx < xmin || testx > xmax || testy < ymin || testy > ymax) { ok = false; }
-        double dv = 2.0 * rmax + distMin + gapTol;
-        if (testx < xmin + dv || testx > xmax - dv || testy < ymin + dv || testy > ymax - dv) {
+        if (testx < xmin + dvMax || testx > xmax - dvMax || testy < ymin + dvMax || testy > ymax - dvMax) {
           double lx      = xmax - xmin;
           double half_lx = 0.5 * lx;
           double ly      = ymax - ymin;
@@ -415,6 +418,21 @@ public:
   }
 
 protected:
+  // Rebuild the list of the disks that can be touched, through the periodicity, by a disk of radius rmax.
+  // It returns the maximum distance from the borders where a disk of radius rmax can touch one of them
+  double updateBoundaries() {
+    boundaries.clear();
+    double dvMax = 2.0 * rmax + distMin + gapTol;
+    for (size_t i = 0; i < sample.size(); i++) {
+      double dv = rmax + std::max(rmax, sample[i].r) + distMin + gapTol;
+      dvMax     = std::max(dvMax, dv);
+      if (sample[i].x < xmin + dv || sample[i].x > xmax - dv || sample[i].y < ymin + dv || sample[i].y > ymax - dv) {
+        boundaries.push_back(static_cast<int>(i));
+      }
+    }
+    return dvMax;
+  }
+
   double ran(double min_, double max_) {
     return min_ + (rand() / (double)RAND_MAX) * (max_ - min_);
   }

@@ -204,7 +204,6 @@ public:
 
     const float W  = bounds_.width();
     const float H  = bounds_.height();
-    const float sw = W / 1000.0;
 
     const uint32_t svgH = uint32_t(std::round(opt.svgWidth * H / W));
 

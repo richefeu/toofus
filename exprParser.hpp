@@ -143,11 +143,14 @@
 
 #pragma once
 
+#include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdint>
 #include <iostream>
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 template <typename T> class exprParser {
@@ -215,6 +218,8 @@ public:
 
   /* ================= COMPILED EXPRESSION ================= */
 
+  static constexpr int max_stack = 256; // size of the evaluation stack
+
   class CompiledExpr {
   public:
     explicit operator bool() const {
@@ -226,7 +231,7 @@ public:
 
     // Thread-safe: read-only, stack-allocated storage only.
     T eval() const {
-      T stk[256];
+      T stk[max_stack]; // the required size has been checked by compile
       int top = -1;
       for (const auto &i : prog) {
         switch (i.op) {
@@ -348,6 +353,7 @@ public:
     emit_prog = nullptr;
     skip_whitespace();
     if (!has_error && pos != this->expr.size()) error_at(pos, "unexpected characters");
+    if (!has_error && stack_size(ce.prog) > max_stack) error("expression too complex");
     if (has_error) ce.prog.clear();
     return ce;
   }
@@ -423,6 +429,10 @@ private:
 
   static constexpr int max_depth = 200;
 
+  // Recursions due to a succession of signs or powers (e.g., ----x or x^x^x^x)
+  int chain                      = 0;
+  static constexpr int max_chain = 2000;
+
   std::map<std::string, T *> variables;
   std::map<std::string, T> constants;
 
@@ -441,9 +451,34 @@ private:
     err_pos   = std::string::npos;
     err_msg   = {};
     depth     = 0;
+    chain     = 0;
   }
 
   // RAII depth counter — ensures depth is decremented on all exit paths.
+  // Stack size required to evaluate the instructions, starting from a given one
+  static int stack_size(const std::vector<Instr> &prog, size_t from = 0) {
+    int top = 0, highest = 0;
+    for (size_t i = from; i < prog.size(); i++) {
+      switch (prog[i].op) {
+      case Op::PUSH_K:
+      case Op::PUSH_V:
+        top++;
+        break;
+      case Op::NEG:
+      case Op::CALL1:
+        break;
+      case Op::SEL:
+        top -= 2;
+        break;
+      default: // all the others have 2 operands and 1 result
+        top--;
+        break;
+      }
+      if (top > highest) highest = top;
+    }
+    return highest;
+  }
+
   struct DepthGuard {
     int &d;
     explicit DepthGuard(int &d) : d(d) {
@@ -505,12 +540,16 @@ private:
   }
 
   T parse_power() {
+    DepthGuard guard(chain);
+    if (chain > max_chain) return error("expression too deeply nested");
     T base = parse_factor();
     if (!has_error && match('^')) return std::pow(base, parse_power());
     return base;
   }
 
   T parse_factor() {
+    DepthGuard guard(chain);
+    if (chain > max_chain) return error("expression too deeply nested");
     skip_whitespace();
     if (match('+')) return parse_factor();
     if (match('-')) return -parse_factor();
@@ -519,7 +558,7 @@ private:
       if (!match(')')) return error("expected ')'");
       return v;
     }
-    if (std::isalpha(peek()) || peek() == '_') {
+    if (std::isalpha((unsigned char)peek()) || peek() == '_') {
       size_t s         = pos;
       std::string name = parse_identifier();
       if (match('(')) return parse_function(name, s);
@@ -540,7 +579,8 @@ private:
     if (has_error || emit_prog->size() <= from + 1) return;
     for (size_t i = from; i < emit_prog->size(); i++)
       if ((*emit_prog)[i].op == Op::PUSH_V) return;
-    T stk[256];
+    if (stack_size(*emit_prog, from) > max_stack) return;
+    T stk[max_stack];
     int top = -1;
     for (size_t i = from; i < emit_prog->size(); i++) {
       const auto &inst = (*emit_prog)[i];
@@ -699,6 +739,11 @@ private:
   }
 
   void emit_power() {
+    DepthGuard guard(chain);
+    if (chain > max_chain) {
+      error("expression too deeply nested");
+      return;
+    }
     size_t from = emit_prog->size();
     emit_factor();
     if (!has_error && match('^')) {
@@ -709,6 +754,11 @@ private:
   }
 
   void emit_factor() {
+    DepthGuard guard(chain);
+    if (chain > max_chain) {
+      error("expression too deeply nested");
+      return;
+    }
     skip_whitespace();
     if (match('+')) {
       emit_factor();
@@ -726,7 +776,7 @@ private:
       if (!match(')')) error("expected ')'");
       return;
     }
-    if (std::isalpha(peek()) || peek() == '_') {
+    if (std::isalpha((unsigned char)peek()) || peek() == '_') {
       size_t s         = pos;
       std::string name = parse_identifier();
       if (match('(')) {
@@ -959,7 +1009,7 @@ private:
 
   std::string parse_identifier() {
     std::string name;
-    while (std::isalnum(peek()) || peek() == '_') name += expr[pos++];
+    while (std::isalnum((unsigned char)peek()) || peek() == '_') name += expr[pos++];
     return name;
   }
 
@@ -971,14 +1021,14 @@ private:
       has_dot = true;
       pos++;
     }
-    while (std::isdigit(peek()) || (!has_dot && peek() == '.')) {
+    while (std::isdigit((unsigned char)peek()) || (!has_dot && peek() == '.')) {
       if (peek() == '.') has_dot = true;
       pos++;
     }
     if (peek() == 'e' || peek() == 'E') {
       pos++;
       if (peek() == '+' || peek() == '-') pos++;
-      while (std::isdigit(peek())) pos++;
+      while (std::isdigit((unsigned char)peek())) pos++;
     }
     if (start == pos) return error("expected number");
     try {
@@ -990,7 +1040,7 @@ private:
   }
 
   void skip_whitespace() {
-    while (pos < expr.size() && std::isspace(expr[pos])) pos++;
+    while (pos < expr.size() && std::isspace((unsigned char)expr[pos])) pos++;
   }
 
   /* ================= ERRORS ================= */

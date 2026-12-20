@@ -51,6 +51,11 @@ struct SplineSet {
  */
 std::vector<SplineSet> spline(std::vector<double> &x, std::vector<double> &y) {
   // todo: warn if x.size() is less than ???
+  if (x.empty() || x.size() != y.size()) {
+    std::cerr << "@spline, x and y must have the same size, and must not be empty\n";
+    return std::vector<SplineSet>();
+  }
+
   size_t n = x.size() - 1;
   std::vector<double> a;
   a.insert(a.begin(), y.begin(), y.end());
@@ -87,7 +92,7 @@ std::vector<SplineSet> spline(std::vector<double> &x, std::vector<double> &y) {
     d[j] = (c[j + 1] - c[j]) / (3.0 * h[j]);
   }
 
-  std::vector<SplineSet> output_set(n + 1);
+  std::vector<SplineSet> output_set(n + 1, SplineSet());
   for (size_t i = 0; i < n; ++i) {
     output_set[i].a = a[i];
     output_set[i].b = b[i];
@@ -101,9 +106,14 @@ std::vector<SplineSet> spline(std::vector<double> &x, std::vector<double> &y) {
 }
 
 void getSlineCurve(std::vector<SplineSet> &cs, std::vector<double> &xsv, std::vector<double> &ysv, int ndiv = 5) {
+  if (cs.size() < 2) return;
+  if (ndiv < 1) ndiv = 1;
+
   for (size_t i = 0; i < cs.size() - 1; ++i) {
     double dx = (cs[i + 1].x - cs[i].x) / (double)ndiv;
-    for (double xs = cs[i].x; xs < cs[i + 1].x; xs += dx) {
+    if (!(dx > 0.0)) continue;
+    for (int s = 0; s < ndiv; ++s) {
+      double xs    = cs[i].x + (double)s * dx;
       double delta = xs - cs[i].x;
       double ys    = cs[i].a + cs[i].b * delta + cs[i].c * delta * delta + cs[i].d * delta * delta * delta;
       xsv.push_back(xs);

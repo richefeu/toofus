@@ -4,6 +4,7 @@
 #define PERIODICTOOLS2D_HPP
 
 #include "mat4.hpp"
+#include "vec2.hpp"
 
 namespace periodictools2D {
 
@@ -14,13 +15,13 @@ namespace periodictools2D {
  * @param h Final configuration (deformed state)
  * @param E Strain tensor to be filled
  *
- * Formula: E = 0.5 * (F^T * F - I) = 0.5 * (h * h0^{-1})^T * (h * h0^{-1}) - I
+ * Formula: E = 0.5 * (F^T * F - I), with F = h * h0^{-1}
  *
  * This function modifies @p E.
  */
-void GreenLagrangeStrain(mat4r &h0, mat4r &h, mat4r &E) {
+inline void GreenLagrangeStrain(const mat4r &h0, const mat4r &h, mat4r &E) {
   mat4r F = h * h0.get_inverse();
-  return 0.5 * (F.transposed() * F - mat4r::unit());
+  E       = 0.5 * (F.transposed() * F - mat4r::unit());
 }
 
 /**
@@ -31,7 +32,7 @@ void GreenLagrangeStrain(mat4r &h0, mat4r &h, mat4r &E) {
  * @param iy Periodic displacement along the y-axis.
  * @return Corrected velocity vector.
  */
-vec2r correctVelocity(mat4r &vh, double ix, double iy) {
+inline vec2r correctVelocity(const mat4r &vh, double ix, double iy) {
   return vec2r(vh.xx * ix + vh.xy * iy, vh.yx * ix + vh.yy * iy);
 }
 
@@ -42,7 +43,7 @@ vec2r correctVelocity(mat4r &vh, double ix, double iy) {
  * @param numPerioMove Vector of periodic displacement along the x and y axes.
  * @return Corrected velocity vector.
  */
-vec2r correctVelocity(mat4r &vh, vec2r &numPerioMove) {
+inline vec2r correctVelocity(const mat4r &vh, const vec2r &numPerioMove) {
   return vh * numPerioMove;
 }
 

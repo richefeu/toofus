@@ -16,8 +16,9 @@
 #ifndef PERIODIC_NN_HPP
 #define PERIODIC_NN_HPP
 
+#include <algorithm>
 #include <cmath>
-#include <set>
+#include <cstddef>
 #include <vector>
 
 struct IdPoint {
@@ -34,7 +35,7 @@ public:
   /// @param t_gridSize The size of the grid.
   ///
   PeriodicNearestNeighbors(const std::vector<IdPoint> &t_points, size_t t_gridSize)
-      : points(t_points), gridSize(t_gridSize), numCells(t_gridSize * t_gridSize * t_gridSize),
+      : points(t_points), gridSize(t_gridSize > 0 ? t_gridSize : 1), numCells(gridSize * gridSize * gridSize),
         gridSizeDouble(static_cast<double>(gridSize)), gridSizeInt(static_cast<int>(gridSize)),
         gridSizeSquared(gridSize * gridSize) {
     buildGrid();
@@ -47,7 +48,6 @@ public:
     for (size_t i = 0; i < numPoints; ++i) {
       const IdPoint &point = points[i];
       size_t cellIndex     = calculateCellIndex(point);
-      std::set<size_t> uniqueNeighborIndices;
 
       const std::vector<size_t> &neighborIndices = neighborCellIndices[cellIndex];
       for (size_t neighborCellIndex : neighborIndices) {
@@ -57,12 +57,12 @@ public:
           const IdPoint &neighbor = points[neighborIndex];
           double sqrDistance      = calculateSqrDistance(point, neighbor);
 
-          if (sqrDistance <= dmax * dmax) { uniqueNeighborIndices.insert(neighborIndex); }
+          if (sqrDistance <= dmax * dmax) { neighbors[i].push_back(neighborIndex); }
         }
       }
 
       // neighbors[i].reserve(uniqueNeighborIndices.size());
-      for (size_t neighborIndex : uniqueNeighborIndices) { neighbors[i].push_back(neighborIndex); }
+      std::sort(neighbors[i].begin(), neighbors[i].end());
     }
 
     return neighbors;
@@ -75,18 +75,17 @@ public:
     for (size_t i = 0; i < numPoints; ++i) {
       const IdPoint &point = points[i];
       size_t cellIndex     = calculateCellIndex(point);
-      std::set<size_t> uniqueNeighborIndices;
 
       const std::vector<size_t> &neighborIndices = neighborCellIndices[cellIndex];
       for (size_t neighborCellIndex : neighborIndices) {
         for (size_t neighborIndex : grid[neighborCellIndex]) {
           if (neighborIndex <= i) continue;
-          uniqueNeighborIndices.insert(neighborIndex);
+          neighbors[i].push_back(neighborIndex);
         }
       }
 
       // neighbors[i].reserve(uniqueNeighborIndices.size());
-      for (size_t neighborIndex : uniqueNeighborIndices) { neighbors[i].push_back(neighborIndex); }
+      std::sort(neighbors[i].begin(), neighbors[i].end());
     }
 
     return neighbors;
@@ -98,10 +97,16 @@ private:
   /// @param point The point.
   /// @return The cell index.
   ///
+  // The coordinate is wrapped in the range [0 1[
+  size_t calculateIndex(double coord) const {
+    size_t i = (size_t)floor((coord - floor(coord)) * gridSizeDouble);
+    return (i < gridSize) ? i : gridSize - 1;
+  }
+
   size_t calculateCellIndex(const IdPoint &point) const {
-    size_t ix = (size_t)floor(point.x * gridSizeDouble);
-    size_t iy = (size_t)floor(point.y * gridSizeDouble);
-    size_t iz = (size_t)floor(point.z * gridSizeDouble);
+    size_t ix = calculateIndex(point.x);
+    size_t iy = calculateIndex(point.y);
+    size_t iz = calculateIndex(point.z);
 
     return iz * gridSizeSquared + iy * gridSize + ix;
   }
@@ -145,6 +150,10 @@ private:
         }
       }
     }
+
+    // each cell has to be visited only once (when gridSize < 3)
+    std::sort(neighborIndices.begin(), neighborIndices.end());
+    neighborIndices.erase(std::unique(neighborIndices.begin(), neighborIndices.end()), neighborIndices.end());
 
     return neighborIndices;
   }

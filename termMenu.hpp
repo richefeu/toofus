@@ -16,12 +16,14 @@
 #ifndef TERMMENU_CPP
 #define TERMMENU_CPP
 
+#include <cstdio>
+#include <initializer_list>
 #include <iostream>
+#include <limits>
 #include <string>
 #include <termios.h>
 #include <unistd.h>
 #include <vector>
-#include <limits>
 
 class TermMenu {
 private:
@@ -64,7 +66,7 @@ public:
     std::cout << "\033[" << startRow << ";" << startCol << "H";
     std::cout << "\033[1m" << prompt << "\033[0m" << std::endl;
     for (size_t i = 0; i < choices.size(); ++i) {
-      if (i == selected) {
+      if ((int)i == selected) {
         std::cout << " > \033[1m\033[4m";
       } else {
         std::cout << "   ";
@@ -86,7 +88,9 @@ public:
   ///
   /// The menu can be navigated using the arrow keys.
   int run() {
-    char c;
+    if (choices.empty()) return -1;
+
+    int c;
     struct termios oldt, newt;
     tcgetattr(STDIN_FILENO, &oldt);
     newt = oldt;
@@ -97,11 +101,13 @@ public:
     FILE *pipe      = popen(cmd.c_str(), "r");
     if (pipe == nullptr) {
       std::cerr << "Error: could not run stty command" << std::endl;
+      tcsetattr(STDIN_FILENO, TCSANOW, &oldt);
       return -1;
     }
     if (fscanf(pipe, "%d %d", &rows, &cols) != 2) {
       std::cerr << "Error: could not parse stty output" << std::endl;
       pclose(pipe);
+      tcsetattr(STDIN_FILENO, TCSANOW, &oldt);
       return -1;
     }
     pclose(pipe);
@@ -110,19 +116,20 @@ public:
     std::cin >> startRow;
     std::cin.ignore(std::numeric_limits<std::streamsize>::max(), ';');
     std::cin >> startCol;
-    if (startRow > rows - choices.size() - 1) {
-      startRow = rows - choices.size() - 1;
+    const int lastStartRow = rows - (int)choices.size() - 1;
+    if (startRow > lastStartRow) {
+      startRow = (lastStartRow > 1) ? lastStartRow : 1;
       for (size_t l = 0; l < choices.size() + 1; l++) { std::cout << '\n'; }
     }
     displayMenu();
-    while ((c = getchar()) != '\n') {
+    while ((c = getchar()) != '\n' && c != EOF) {
       if (c == '\033') {
         getchar();
         c = getchar();
         if (c == 'A') {
-          selected = (selected - 1 + choices.size()) % choices.size();
+          selected = (selected - 1 + (int)choices.size()) % (int)choices.size();
         } else if (c == 'B') {
-          selected = (selected + 1) % choices.size();
+          selected = (selected + 1) % (int)choices.size();
         }
       }
       displayMenu();

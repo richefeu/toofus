@@ -19,6 +19,7 @@
 #include <cmath>
 #include <iomanip>
 #include <iostream>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -28,16 +29,23 @@ namespace {
 /// @return  'a' as a vector of n+1 coefficients
 ///          n is the degree of Polynomial
 void polyreg(std::vector<double> &x, std::vector<double> &y, int n, std::vector<double> &a) {
-  if (x.size() != y.size()) { std::cerr << "@polyreg, vectors x and y are not the same size." << std::endl; }
+  a.assign(n + 1, 0.0); // values of the final coefficients
+  if (x.size() != y.size()) {
+    std::cerr << "@polyreg, vectors x and y are not the same size." << std::endl;
+    return;
+  }
   int N = (int)(x.size());
-  a.resize(n + 1, 0.0); // values of the final coefficients
 
-  std::vector<double> X(2 * n + 1); // store the values of sigma(xi),sigma(xi^2),sigma(xi^3)....sigma(xi^2n)
-  for (int i = 0; i < 2 * n + 1; i++) {
-    X[i] = 0.0;
-    for (int j = 0; j < N; j++) {
-      // Consecutive positions of the array will store N,sigma(xi),sigma(xi^2),sigma(xi^3)....sigma(xi^2n)
-      X[i] = X[i] + pow(x[j], i);
+  // store the values of N,sigma(xi),sigma(xi^2),sigma(xi^3)....sigma(xi^2n)
+  std::vector<double> X(2 * n + 1, 0.0);
+  // store sigma(yi),sigma(xi*yi),sigma(xi^2*yi)...sigma(xi^n*yi)
+  std::vector<double> Y(n + 1, 0.0);
+  for (int j = 0; j < N; j++) {
+    double xpow = 1.0;
+    for (int i = 0; i < 2 * n + 1; i++) {
+      X[i] += xpow;
+      if (i <= n) Y[i] += xpow * y[j];
+      xpow *= x[j];
     }
   }
 
@@ -50,15 +58,6 @@ void polyreg(std::vector<double> &x, std::vector<double> &y, int n, std::vector<
     }
   }
 
-  std::vector<double> Y(n + 1); // store sigma(yi),sigma(xi*yi),sigma(xi^2*yi)...sigma(xi^n*yi)
-  for (int i = 0; i < n + 1; i++) {
-    Y[i] = 0.0;
-    for (int j = 0; j < N; j++) {
-      // Consecutive positions will store sigma(yi),sigma(xi*yi),sigma(xi^2*yi)...sigma(xi^n*yi)
-      Y[i] = Y[i] + pow(x[j], i) * y[j];
-    }
-  }
-
   // Load the values of Y as the last column of B(Normal Matrix but augmented)
   for (int i = 0; i <= n; i++) B[i][n + 1] = Y[i];
 
@@ -66,34 +65,25 @@ void polyreg(std::vector<double> &x, std::vector<double> &y, int n, std::vector<
   // but here n is the degree of polynomial and for n degree we get n+1 equations
   n = n + 1;
 
-  // From now Gaussian Elimination starts(can be ignored) to solve the set of linear equations (Pivotisation)
-  for (int i = 0; i < n; i++) {
-    for (int k = i + 1; k < n; k++) {
-      if (B[i][i] < B[k][i]) {
-        for (int j = 0; j <= n; j++) { std::swap(B[i][j], B[k][j]); }
-      }
-    }
-  }
-
-  // loop to perform the gauss elimination
+  // Gaussian Elimination with partial pivoting to solve the set of linear equations
   for (int i = 0; i < n - 1; i++) {
+    int imax = i;
+    for (int k = i + 1; k < n; k++) {
+      if (fabs(B[k][i]) > fabs(B[imax][i])) imax = k;
+    }
+    if (imax != i) std::swap(B[i], B[imax]);
+
     for (int k = i + 1; k < n; k++) {
       double t = B[k][i] / B[i][i];
-      // make the elements below the pivot elements equal to zero or elimnate the variables
-      for (int j = 0; j <= n; j++) B[k][j] = B[k][j] - t * B[i][j];
+      for (int j = i; j <= n; j++) B[k][j] -= t * B[i][j];
     }
   }
 
   // Back-substitution
-  for (int i = n - 1; i >= 0; i--) { // x is an array whose values correspond to the values of x,y,z..
-    a[i] =
-        B[i]
-         [n]; // make the variable to be calculated equal to the rhs of the last equation
-              // Then subtract all the lhs values except the coefficient of the variable whose value is being calculated
-    for (int j = 0; j < n; j++)
-      if (j != i) a[i] = a[i] - B[i][j] * a[j];
-    // now finally divide the rhs by the coefficient of the variable to be calculated
-    a[i] = a[i] / B[i][i];
+  for (int i = n - 1; i >= 0; i--) {
+    a[i] = B[i][n];
+    for (int j = i + 1; j < n; j++) a[i] -= B[i][j] * a[j];
+    a[i] /= B[i][i];
   }
 }
 

@@ -223,3 +223,15 @@ SUBCASE("Complex expression") {
 }
 
 }
+TEST_CASE("nanoExprParser::priority of the powers, many constants") {
+  nanoExprParser<double> parser;
+  double result = 0.0;
+  CHECK(parser.parse("2*3^2", result));
+  CHECK(result == 18.0);
+  CHECK(parser.parse("2^3^2", result));
+  CHECK(result == 512.0);
+  CHECK_FALSE(parser.parse(".", result)); // an exception was thrown
+  for (int i = 0; i < 50; i++) parser.addConstant("c" + std::to_string(i), i);
+  CHECK(parser.parse("c1 + c49 + 0*pi", result));
+  CHECK(result == 50.0);
+}

@@ -374,6 +374,16 @@ private:
     }
   }
 
+  // Index in the table, always valid even for NaN, or if the size has been changed without Rebuild
+  size_t colorIndex(float value) const {
+    if (!(value > min)) { return 0; }
+    const size_t last = table.size() - 1;
+    if (value >= max) { return last; }
+    const float pos = (value - min) / (max - min);                    // in ]0.0 1.0[
+    const int i     = (int)(floor(pos * (float)((int)last - 1))) + 1; // in [1 size-2]
+    return (i < 0) ? 0 : ((size_t)i > last ? last : (size_t)i);
+  }
+
 public:
   /**
    * \brief Constructor
@@ -754,8 +764,7 @@ public:
    * without modifying the table.
    */
   void rebuild_interp_rgba(std::vector<int> cpos, std::vector<std::vector<int>> cols) {
-    if (!table.empty()) { table.clear(); }
-    table.reserve(size);
+    table.assign(size, 0);
 
     if (cpos.size() != cols.size()) {
       std::cerr << "In colorTable::rebuild, cpos and cols are not of the same size\n";
@@ -781,7 +790,10 @@ public:
         col.r   = (int)((1.0 - w) * (float)cols[i - 1][0] + w * (float)cols[i][0]);
         col.g   = (int)((1.0 - w) * (float)cols[i - 1][1] + w * (float)cols[i][1]);
         col.b   = (int)((1.0 - w) * (float)cols[i - 1][2] + w * (float)cols[i][2]);
-        col.a   = (int)((1.0 - w) * (float)cols[i - 1][3] + w * (float)cols[i][3]);
+        // alpha can be omitted
+        const float a0 = (cols[i - 1].size() > 3) ? (float)cols[i - 1][3] : 255.0f;
+        const float a1 = (cols[i].size() > 3) ? (float)cols[i][3] : 255.0f;
+        col.a          = (int)((1.0 - w) * a0 + w * a1);
 
         // clamp to [0,255]
         col.r = col.r < 0 ? 0 : (col.r > 255 ? 255 : col.r);
@@ -808,8 +820,7 @@ public:
    * modifying the color table.
    */
   void rebuild_interp_hsv(std::vector<int> cpos, std::vector<std::vector<int>> cols) {
-    if (!table.empty()) { table.clear(); }
-    table.reserve(size);
+    table.assign(size, 0);
 
     if (cpos.size() != cols.size()) {
       std::cerr << "In colorTable::rebuild, cpos and cols are not of the same size\n";
@@ -957,16 +968,7 @@ public:
    * functions.
    */
   void getRGB(float value, colorRGBA *col) {
-    unsigned int i;
-
-    float pos = (value - min) / (max - min);                        // in ]0.0 1.0[
-    i         = (unsigned int)(floor(pos * (float)(size - 2))) + 1; // in [1 size-2]
-
-    if (value <= min) {
-      i = 0;
-    } else if (value >= max) {
-      i = size - 1;
-    }
+    const size_t i = colorIndex(value);
 
     col->r = UNPACK_RED(table[i]);
     col->g = UNPACK_GREEN(table[i]);
@@ -992,16 +994,7 @@ public:
    * functions.
    */
   void getColor4ub(float value, color4ub *col) {
-    unsigned int i;
-
-    float pos = (value - min) / (max - min);                        // in ]0.0 1.0[
-    i         = (unsigned int)(floor(pos * (float)(size - 2))) + 1; // in [1 size-2]
-
-    if (value <= min) {
-      i = 0;
-    } else if (value >= max) {
-      i = size - 1;
-    }
+    const size_t i = colorIndex(value);
 
     col->r = static_cast<uint8_t>(UNPACK_RED(table[i]));
     col->g = static_cast<uint8_t>(UNPACK_GREEN(table[i]));
@@ -1028,16 +1021,7 @@ public:
    */
   void getColor4f(float value, color4f *col) {
     static const float inv255 = 1.0f / 255.0f;
-    unsigned int i;
-
-    float pos = (value - min) / (max - min);                        // in ]0.0 1.0[
-    i         = (unsigned int)(floor(pos * (float)(size - 2))) + 1; // in [1 size-2]
-
-    if (value <= min) {
-      i = 0;
-    } else if (value >= max) {
-      i = size - 1;
-    }
+    const size_t i            = colorIndex(value);
 
     col->r = static_cast<float>(inv255 * (float)UNPACK_RED(table[i]));
     col->g = static_cast<float>(inv255 * (float)UNPACK_GREEN(table[i]));

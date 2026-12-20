@@ -22,6 +22,7 @@
 #include <iomanip>
 #include <iostream>
 #include <sstream>
+#include <string>
 #include <vector>
 
 struct SVGPlot {
@@ -77,6 +78,9 @@ struct SVGPlot {
       return;
     }
 
+    const double dataMin = xmin;
+    const double dataMax = xmax;
+
     double rangeWidth = xmax - xmin;
     double interval   = rangeWidth / desiredNumIntervals;
 
@@ -96,6 +100,13 @@ struct SVGPlot {
     // Update xmin and xmax with the adjusted interval
     xmin = std::floor(xmin / interval) * interval;
     xmax = xmin + desiredNumIntervals * interval;
+
+    // The rounded range can be shifted so that the end of the data is missed
+    while (xmax < dataMax) {
+      interval += rangeFactor;
+      xmin = std::floor(dataMin / interval) * interval;
+      xmax = xmin + desiredNumIntervals * interval;
+    }
   }
 
   /**
@@ -138,6 +149,15 @@ struct SVGPlot {
   }
 
   void generate(const std::vector<double> &xvec, const std::vector<double> &yvec, const std::string &filename) {
+    if (xvec.size() != yvec.size()) {
+      std::cerr << "Error: x and y vectors must have the same size." << std::endl;
+      return;
+    }
+    if (!(xRangeMax > xRangeMin) || !(yRangeMax > yRangeMin) || !(xTickInterval > 0.0) || !(yTickInterval > 0.0)) {
+      std::cerr << "Error: the ranges and the tick intervals must be positive." << std::endl;
+      return;
+    }
+
     std::ofstream file(filename);
 
     if (!file) {
@@ -243,7 +263,7 @@ struct SVGPlot {
 
     // Draw the plot markers
     if (hasMarkers) {
-      for (size_t i = 0; i < xvec.size(); i += stepMarkers) {
+      for (size_t i = 0; i < xvec.size(); i += (stepMarkers > 0 ? stepMarkers : 1)) {
         double x = padding + (xvec[i] - xRangeMin) * xScale;
         double y = height - padding - (yvec[i] - yRangeMin) * yScale;
         file << "<circle cx=\"" << x << "\" cy=\"" << y << "\" r=\"" << radiusMarkers << "\" stroke=\"" << strokeMarkers

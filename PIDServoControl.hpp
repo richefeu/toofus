@@ -39,7 +39,7 @@ public:
     double Icorr = m_Ki * m_integral;
 
     // Derivative term (finite difference)
-    double derivative = (error - m_previous_error) / dt;
+    double derivative = (dt > 0.0) ? (error - m_previous_error) / dt : 0.0;
     double Dcorr      = m_Kd * derivative;
 
     // Calculate total correction

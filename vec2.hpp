@@ -139,6 +139,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <functional>
 #include <iostream>
 
 /// @brief Vector with 2 components
@@ -148,13 +150,10 @@ public:
 
   vec2() : x(0), y(0) {}
   vec2(T X, T Y) : x(X), y(Y) {}
-  vec2(const vec2 &v) : x(v.x), y(v.y) {}
 
-  vec2 &operator=(const vec2 &V) {
-    x = V.x;
-    y = V.y;
-    return (*this);
-  }
+  // Defaulted so that vec2 is trivially copyable
+  vec2(const vec2 &v)            = default;
+  vec2 &operator=(const vec2 &V) = default;
 
   static vec2 unit_x() {
     return vec2(1, 0);

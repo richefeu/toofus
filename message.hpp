@@ -150,7 +150,7 @@ public:
     return std::string("\033[92m");
   }
   static std::string fg_lightYellow() {
-    return std::string("\03393[m");
+    return std::string("\033[93m");
   }
   static std::string fg_lightBlue() {
     return std::string("\033[94m");
@@ -202,7 +202,7 @@ public:
     return std::string("\033[102m");
   }
   static std::string bg_lightYellow() {
-    return std::string("\033103[m");
+    return std::string("\033[103m");
   }
   static std::string bg_lightBlue() {
     return std::string("\033[104m");
@@ -287,7 +287,7 @@ public:
   static void loadbar(size_t x, size_t n, size_t w = 50, std::ostream &os = std::cerr) {
     if ((x != n) && (x % (n / 100 + 1) != 0)) return;
 
-    float ratio = (float)x / (float)n;
+    float ratio = (n > 0) ? (float)x / (float)n : 1.0f;
     size_t c    = static_cast<size_t>(ratio * (float)w);
 
     os << std::setw(3) << (size_t)(ratio * 100) << "% [";

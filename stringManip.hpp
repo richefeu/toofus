@@ -36,13 +36,14 @@ inline void inplaceTrim(std::string &line) {
 }
 
 inline std::string readQuotedString(std::istream &is) {
-  char currentChar;
+  char currentChar = '\0';
   std::string result;
   bool inQuotes  = false;
   char quoteChar = '\0';
 
   // Skip initial whitespace
-  while (is.get(currentChar) && isspace(currentChar)) {}
+  while (is.get(currentChar) && isspace((unsigned char)currentChar)) {}
+  if (!is) { return result; } // nothing to read
 
   // Check if the input starts with a quote
   if (currentChar == '"' || currentChar == '\'') {

@@ -16,6 +16,7 @@
 #ifndef OBB_PACKER_HPP
 #define OBB_PACKER_HPP
 
+#include <algorithm>
 #include <cmath>
 #include <fstream>
 #include <iostream>
@@ -141,6 +142,7 @@ public:
               [](const vec3r &a, const vec3r &b) { return (a.x * a.y * a.z) > (b.x * b.y * b.z); });
 
     obbs.clear();
+    if (Ltab.empty()) return;
 
     OBB obb1;
     obb1.extent = 0.5 * Ltab[0];

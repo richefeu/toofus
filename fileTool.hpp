@@ -43,7 +43,7 @@ public:
 
   static bool containsOnlyDigits(const char *str) {
     while (*str != '\0') {       // Iterate through each character in the string
-      if (!std::isdigit(*str)) { // Check if the current character is not a digit
+      if (!std::isdigit((unsigned char)*str)) { // Check if the current character is not a digit
         return false;            // If any non-digit character is found, return false
       }
       str++; // Move to the next character
@@ -137,7 +137,7 @@ public:
    *
    * @param folder The name of the directory to be created.
    */
-  static void create_folder(std::string &folder) {
+  static void create_folder(const std::string &folder) {
     create_folder(folder.c_str());
   }
 

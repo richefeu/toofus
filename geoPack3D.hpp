@@ -434,7 +434,7 @@ public:
     // step 1
     if (skipFirstStep == false) {
       double firstr = ran(rmin, rmax);
-      Sphere P(0.5 * Lx, 0.5 * Ly, 0.5 * Lz, firstr);
+      Sphere P(xmin + 0.5 * Lx, ymin + 0.5 * Ly, zmin + 0.5 * Lz, firstr);
       sample.push_back(P);
       prox.push_back(std::vector<size_t>());
       active.push_back(sample.size() - 1);
@@ -443,6 +443,9 @@ public:
     // step 2
     size_t count    = 0;
     size_t countMax = static_cast<size_t>(floor((xmax - xmin) / (0.5 * (rmin + rmax))));
+    // some spheres may have been placed before
+    const double dvMax = updateBoundaries();
+
     while (active.size() > 0 && sample.size() < (size_t)max) {
 
       size_t randIndex = static_cast<size_t>(rand()) % active.size();
@@ -490,9 +493,8 @@ public:
 
         // inter-spheres thoughout the periodicity
         if (ok == true) {
-          double dv = 2.0 * rmax + distMin + gapTol;
-          if (testx < xmin + dv || testx > xmax - dv || testy < ymin + dv || testy > ymax - dv || testz < zmin + dv ||
-              testz > zmax - dv) {
+          if (testx < xmin + dvMax || testx > xmax - dvMax || testy < ymin + dvMax || testy > ymax - dvMax ||
+              testz < zmin + dvMax || testz > zmax - dvMax) {
 
             for (size_t i = 0; i < boundaries.size(); i++) {
               size_t neighborDisk = boundaries[i];
@@ -808,6 +810,23 @@ public:
   }
 
 protected:
+  // Rebuild the list of the spheres that can be touched, through the periodicity, by a sphere of radius rmax.
+  // It returns the maximum distance from the borders where a sphere of radius rmax can touch one of them
+  double updateBoundaries() {
+    boundaries.clear();
+    double dvMax = 2.0 * rmax + distMin + gapTol;
+    for (size_t i = 0; i < sample.size(); i++) {
+      const Sphere &S = sample[i];
+      double dv       = rmax + std::max(rmax, S.r) + distMin + gapTol;
+      dvMax           = std::max(dvMax, dv);
+      if (S.x < xmin + dv || S.x > xmax - dv || S.y < ymin + dv || S.y > ymax - dv || S.z < zmin + dv ||
+          S.z > zmax - dv) {
+        boundaries.push_back(i);
+      }
+    }
+    return dvMax;
+  }
+
   double ran(double min_, double max_) {
     return min_ + (rand() / (double)RAND_MAX) * (max_ - min_);
   }

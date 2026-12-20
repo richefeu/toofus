@@ -31,7 +31,8 @@ public:
   AABB_2D() : min(), max() {}
   explicit AABB_2D(const vec2r &v) : min(v), max(v) {}
   AABB_2D(const vec2r &v1, const vec2r &v2) : min(component_min(v1, v2)), max(component_max(v1, v2)) {}
-  AABB_2D(const AABB_2D &aabb) : min(aabb.min), max(aabb.max) {}
+  AABB_2D(const AABB_2D &aabb)            = default;
+  AABB_2D &operator=(const AABB_2D &aabb) = default;
   AABB_2D(double xmin, double xmax, double ymin, double ymax) {
     min.set(xmin, ymin);
     max.set(xmax, ymax);
@@ -44,17 +45,13 @@ public:
                  Initializes the min and max with the first point and iteratively
                  updates to include all points in the cloud.
   */
-  explicit AABB_2D(const std::vector<vec2r> &cloud) : min(cloud[0]), max(cloud[0]) {
+  explicit AABB_2D(const std::vector<vec2r> &cloud) : min(), max() {
+    if (cloud.empty()) { return; } // a single point at the origin, as with the default Ctor
+    min = max = cloud[0];
     for (size_t i = 1; i < cloud.size(); ++i) {
       min = component_min(min, cloud[i]);
       max = component_max(max, cloud[i]);
     }
-  }
-
-  AABB_2D &operator=(const AABB_2D &aabb) {
-    min = aabb.min;
-    max = aabb.max;
-    return (*this);
   }
 
   /**
@@ -62,7 +59,7 @@ public:
            centered at the AABB_2D center
   */
   double getRadius() const {
-    return 0.25 * (max - min).length();
+    return 0.5 * (max - min).length();
   }
 
   vec2r getCenter() const {

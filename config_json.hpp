@@ -141,6 +141,7 @@
 #define CONFIG_JSON_HPP
 
 #include <cctype>
+#include <cstdlib>
 #include <fstream>
 #include <iostream>
 #include <map>
@@ -151,8 +152,12 @@
 
 class jsonNumber {
 public:
-  jsonNumber(int value) : intValue(value), isInt(true) {}
-  jsonNumber(double value) : doubleValue(value), isInt(false) {}
+  jsonNumber(int value) : intValue(value), doubleValue(value), isInt(true) {}
+  jsonNumber(double value) : intValue(0), doubleValue(value), isInt(false) {}
+
+  bool isInteger() const {
+    return isInt;
+  }
 
   operator int() const {
     if (isInt) {
@@ -318,24 +323,33 @@ private:
       size_t endPos = pos;
       bool isDouble = false;
       while (endPos < content.size() &&
-             (isdigit(content[endPos]) || content[endPos] == '.' || content[endPos] == '-')) {
-        if (content[endPos] == '.') { isDouble = true; }
+             (isdigit((unsigned char)content[endPos]) || content[endPos] == '.' || content[endPos] == '-' ||
+              content[endPos] == '+' || content[endPos] == 'e' || content[endPos] == 'E')) {
+        if (content[endPos] == '.' || content[endPos] == 'e' || content[endPos] == 'E') { isDouble = true; }
         endPos++;
       }
 
       std::string valueStr = content.substr(pos, endPos - pos);
-      pos                  = endPos;
+      if (valueStr.empty()) { // true, false, null and arrays are not managed
+        throw std::invalid_argument("ConfigJson: a string, a number or an object was expected at position " +
+                                    std::to_string(pos));
+      }
+      pos = endPos;
 
       if (isDouble) {
         return jsonNumber(std::stod(valueStr));
       } else {
-        return jsonNumber(std::stoi(valueStr));
+        try {
+          return jsonNumber(std::stoi(valueStr));
+        } catch (const std::out_of_range &) { // too big for an int
+          return jsonNumber(std::stod(valueStr));
+        }
       }
     }
   }
 
   void skipWhitespace(const std::string &content, size_t &pos) {
-    while (pos < content.size() && isspace(content[pos])) { pos++; }
+    while (pos < content.size() && isspace((unsigned char)content[pos])) { pos++; }
   }
 
   std::string toString(const JsonMap &jsonMap, int indent = 1) {
@@ -356,11 +370,19 @@ private:
       return "\"" + std::get<std::string>(value) + "\"";
     } else if (std::holds_alternative<jsonNumber>(value)) {
       jsonNumber num = std::get<jsonNumber>(value);
-      if (static_cast<double>(static_cast<int>(num)) == static_cast<double>(num)) {
-        return std::to_string(static_cast<int>(num));
-      } else {
-        return std::to_string(static_cast<double>(num));
+      if (num.isInteger()) { return std::to_string(static_cast<int>(num)); }
+
+      // The shortest representation that gives back exactly the same value
+      const double v = static_cast<double>(num);
+      std::ostringstream oss;
+      oss.precision(15);
+      oss << v;
+      if (std::strtod(oss.str().c_str(), nullptr) != v) {
+        oss.str("");
+        oss.precision(17);
+        oss << v;
       }
+      return oss.str();
     } else if (std::holds_alternative<JsonMap>(value)) {
       return toString(std::get<JsonMap>(value), indent + 1);
     }

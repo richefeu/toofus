@@ -139,9 +139,13 @@
 // Template class for vectors with 3 components
 // ============================================
 
+#include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <functional>
 #include <iostream>
 #include <random>
+#include <type_traits>
 
 /// @brief Vector with 3 components
 template <typename T> class vec3 {
@@ -150,14 +154,10 @@ public:
 
   vec3() : x(0), y(0), z(0) {}
   vec3(T X, T Y, T Z) : x(X), y(Y), z(Z) {}
-  vec3(const vec3 &v) : x(v.x), y(v.y), z(v.z) {}
 
-  vec3 &operator=(const vec3 &V) {
-    x = V.x;
-    y = V.y;
-    z = V.z;
-    return (*this);
-  }
+  // Defaulted so that vec3 is trivially copyable (std::vector<vec3r> can then be copied with memcpy)
+  vec3(const vec3 &v)            = default;
+  vec3 &operator=(const vec3 &V) = default;
 
   // Contants
   static vec3 zero() {
@@ -310,6 +310,12 @@ public:
   }
 
   vec3 &operator/=(T k) {
+    if (std::is_integral<T>::value) { // 1/k would be truncated to 0
+      x /= k;
+      y /= k;
+      z /= k;
+      return *this;
+    }
     T invk = 1.0 / k;
     x *= invk;
     y *= invk;
@@ -338,6 +344,7 @@ public:
   }
 
   friend vec3 operator/(const vec3 &a, T k) {
+    if (std::is_integral<T>::value) { return vec3(a.x / k, a.y / k, a.z / k); } // 1/k would be truncated to 0
     T invk = 1.0 / k;
     return vec3(a.x * invk, a.y * invk, a.z * invk);
   }
@@ -475,6 +482,8 @@ public:
   Y   = q2 * Z;                                                                                                        \
   return r;
 
+    if (x == 0 && y == 0 && z == 0) { return 0; } // a null vector cannot be normalized
+
     T x1 = fabs(x), x2 = fabs(y), x3 = fabs(z);
     if (x1 > x2) {
       if (x3 > x1) {
@@ -490,6 +499,7 @@ public:
         NQ(x, z, y, x2);
       }
     }
+#undef NQ
   }
 
   /// Return a normalized vector (without changing 'this' vector)
@@ -516,6 +526,13 @@ public:
 
   bool operator!=(const vec3<T> &other) const {
     return !(*this == other);
+  }
+
+  /// Lexicographic ordering (by x, then y, then z). Same order as the specialization of std::less (see below)
+  bool operator<(const vec3<T> &other) const {
+    if (this->x != other.x) { return this->x < other.x; }
+    if (this->y != other.y) { return this->y < other.y; }
+    return this->z < other.z;
   }
 
   // input/output

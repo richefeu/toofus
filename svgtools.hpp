@@ -361,6 +361,7 @@ public:
       std::cerr << "Error: x and y vectors must have the same size.\n";
       return;
     }
+    if (x.empty()) return;
 
     os << "<path d=\"";
     os << "M " << vz.scalex * x[0] + vz.x0 << "," << vz.scaley * y[0] + vz.y0;

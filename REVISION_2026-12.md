@@ -1,0 +1,201 @@
+# Révision générale de toofus (décembre 2026)
+
+Ce document décrit les changements faits, explique la macro `TOOFUS_LEGACY_NUMERICS`
+et garde la liste des [points à trancher](#4-points-à-trancher-plus-tard).
+
+## 1. À savoir avant de mettre à jour une application
+
+- **Tout recompiler.** Les types `vec2`, `vec3`, `mat4`, `mat9`, `quat`, `AABB` et `OBB` sont devenus
+  « trivially copyable » : le compilateur les passe autrement aux fonctions. Ne pas mélanger d'anciens `.o`
+  (ou `.a`) avec les nouveaux headers.
+- **Des résultats numériques peuvent changer**, parce que des calculs faux ont été corrigés (voir § 2).
+- Les projets CMake qui récupèrent toofus avec `GIT_TAG main` recevront ces changements dès le push.
+- Les noms, les signatures et les membres publics sont conservés (des `const` ont été ajoutés).
+
+Changements de comportement qui **ne dépendent pas** de la macro :
+
+| Où | Avant | Maintenant |
+|---|---|---|
+| `AABB::getRadius`, `AABB_2D::getRadius` | moitié de la bonne valeur | rayon de la sphère (du cercle) englobante |
+| `linkCells::add_body(i, pos)` (sans taille), corps hors de la boîte | accès mémoire invalide possible | rangé dans `oversized_bodies` |
+| `linkCells`, 1 ou 2 cellules par côté | paires trouvées plusieurs fois | chaque paire une seule fois |
+| `nanoExprParser` (version 1) | `parse` renvoyait toujours `false` | `true` si l'expression est correcte ; `false` sinon (dont variable inconnue) |
+| `kwParser`, `kwParser2` | dernier mot-clé ignoré sans retour à la ligne final | exécuté |
+| `ElementSelector`, lecture de `ALL` | devenait `NONE` | `ALL` fonctionne |
+| `DenseLinearSolver::solve_Gauss_Pivoting`, matrice singulière | solution fausse | renvoie `false`, `x` inchangé |
+| `histo` | le maximum pouvait être perdu | compté dans la dernière classe |
+| `LSfit`, nom de fonction inconnu | plantage | exception `std::out_of_range` |
+| `config_json`, `true`/`false`/`null`/tableaux | erreur obscure | `std::invalid_argument` explicite |
+
+`linkCells` reste **périodique par défaut** (Rockable en dépend). L'option `NON_PERIODIC_LINKCELLS` enlève la
+périodicité.
+
+## 2. La macro `TOOFUS_LEGACY_NUMERICS`
+
+### À quoi elle sert
+
+Certains calculs étaient faux. Ils sont corrigés par défaut, mais les corriger change les résultats des
+simulations. La macro remet les **anciens calculs**, pour :
+
+- reproduire à l'identique les résultats d'une étude ou d'un article ;
+- savoir si un écart observé après la mise à jour vient de ces corrections.
+
+Elle n'est pas faite pour un nouveau projet.
+
+### Ce qu'elle rétablit
+
+| Fonction | Ancien calcul (avec la macro) | Calcul corrigé (par défaut) |
+|---|---|---|
+| `quat::set_rot_matrix` | cas 2 (la fonction renvoie 2) : signe de `s` inversé, donc mauvaise rotation | rotation exacte dans les 4 cas |
+| `quat::ddot` | partie scalaire : mauvais signe du terme en ω² | égale à la dérivée seconde exacte |
+| `mat9::sym_eigen` | erreur relative jusqu'à ~1e-2, et matrices de très petites valeurs (~1e-16) non diagonalisées | erreur relative ~1e-15, à toute échelle |
+| `mat4::sym_eigen` | ancien critère, dépendant de l'échelle | précis à toute échelle |
+| `nanoExprParser2` (`^`) | même priorité que `*` : `2*3^2 = 36`, `2^3^2 = 64` | `2*3^2 = 18`, `2^3^2 = 512` |
+| `ElementSelector`, mode `GRID` | origine `GRID_X0`, `GRID_Y0` oubliée dans la position des lignes | lignes en `X0 + i*LX` et `Y0 + j*LY` |
+
+Tout le reste (bugs mémoire, boucles infinies, voisins oubliés, § 1…) est corrigé **avec ou sans** la macro.
+
+### Comment l'utiliser
+
+La définir pour **toute** l'application, à la compilation :
+
+```sh
+g++ -DTOOFUS_LEGACY_NUMERICS ...
+```
+
+```cmake
+target_compile_definitions(monAppli PRIVATE TOOFUS_LEGACY_NUMERICS)
+```
+
+> **Attention.** Ne pas la définir dans un seul `.cpp`. Les fonctions de toofus sont `inline` : si deux fichiers
+> du même programme voient deux versions différentes, l'éditeur de liens en garde une au hasard, sans prévenir.
+
+### Qui est concerné ?
+
+- **Rockable et DLEM** utilisent `quat::ddot` pour intégrer les rotations. L'erreur porte sur un terme du second
+  ordre en `dt` : l'effet attendu est petit, mais les trajectoires ne seront plus identiques bit à bit. Cet effet
+  **n'a pas été mesuré** sur une vraie simulation.
+- Les codes qui diagonalisent des tenseurs (contraintes, texture, inertie) verront leurs valeurs propres changer.
+- **Code_MPM_2D** utilise `ElementSelector` : vérifier les commandes `GRID` dont l'origine n'est pas 0.
+
+Pour comparer : lancer le même cas avec et sans la macro.
+
+## 3. Changements faits
+
+### Vecteurs, matrices, boîtes
+- `quat`, `mat9`, `mat4` : corrections du § 2 ; `acos`/`asin` protégés contre les arrondis (donnaient NaN).
+- `vec3` : division des vecteurs d'entiers (donnait 0), normalisation du vecteur nul, `operator<` pour
+  `std::map` (les convertisseurs STL de Rockable ne compilaient plus avec une libc++ récente).
+- `AABB` : nuage de points vide accepté.
+- `OBB_2D::intersects` : rejet rapide par les cercles circonscrits (mêmes réponses).
+
+### Recherche de voisins
+- `linkCells`, `linkCells2D` : copie correcte, `init()` vide les cellules, plus de doublons.
+- `quadtree`, `octree` : mémoire libérée, copie profonde, points confondus (récursion infinie).
+- `AABB_2D_quadtree`, `OBB_2D_quadtree` : des objets étaient perdus.
+- `OBBtree` : copie, déplacement et `reset` sans double libération.
+- `PeriodicNearestNeighbors` : points sur le bord de la cellule.
+- `SweepAndPrune_2D/3D` : liste active élaguée.
+
+### Remplissages
+- `geoPack2D/3D` : plus de chevauchement à travers les bords périodiques ; la première sphère est au centre même si
+  la boîte n'est pas à l'origine.
+
+### Algèbre, ajustements, statistiques
+- `sparseLinearSolver` : valeurs dans n'importe quel ordre, doublons sommés.
+- `denseLinearSolver` : matrices singulières ; gradient conjugué quand `x` est déjà solution (NaN).
+- `polyreg` : vrai pivot, plus de `pow`.
+- `cubicSpline`, `histo` : données vides ou trop courtes ; boucle infinie de `pdfMaxPerBin_minWidth` avec
+  `minWidth = 0`.
+- `fitCDF` : `C(q)` donnait NaN pour q proche de 1.
+- `fittingTools` : fonctions cherchées par leur nom (et non par l'adresse de la chaîne) ; objet réutilisable.
+- `transitFunc` : plus de dépassement (NaN).
+
+### Lecture, analyse, fichiers
+- `nanoExprParser` : analyse réécrite (boucle infinie sur `2*`, `sqrt(2+2)` faux).
+- `nanoExprParser2`, `exprParser` : constantes nombreuses, expressions très longues (débordement de pile).
+- `config_json` : exposants, grands entiers, réels sauvés avec toute leur précision.
+- `ioDataTable`, `nextToken`, `stringManip`, `ppm`, `stlmesh` : séparateurs, lignes vides, fins de fichier, fichiers
+  tronqués ; `stlmesh` garde l'orientation des triangles.
+- `fileTool_cpp20` : nom sans extension ; garde d'inclusion différente de celle de `fileTool.hpp` (le second header
+  inclus était ignoré en silence).
+
+### Divers
+- `Tempo`, `DataTable`, `kwParser2` : copie et `clear()`.
+- `ColorTable`, `svgPlot`, `svgtools`, `termMenu`, `termPrompt`, `stackTracer`, `stickBeam`, `message`,
+  `PIDServoControl`, `consoleProgressBar`, `triangulatePolygon` : cas limites (tailles nulles, fin d'entrée, fuites…).
+- `svgPlot::adjustRangeAndInterval` : l'axe pouvait s'arrêter avant la fin des données.
+- `NeuralNetwork`, `DeepNeuralNetwork`, `fittingTools`, `fitCDF`, `periodicTools2D` : inclusion possible dans
+  plusieurs `.cpp` (en C++17 pour `DeepNeuralNetwork` et `fittingTools`).
+- `main()` d'exemple désactivés par `#if 0` : `sparseLinearSolver`, `functionDispather`, `model_functions`,
+  `vectorPolarPlot`, `gitTools`, `OBB_2D_quadtree`, `SweepAndPrune_2D/3D`.
+
+### Vitesse
+
+Mesures sur Mac ARM, `-O3`, avant / après :
+
+| Fonction | Gain |
+|---|---|
+| `polyreg` (degré 5) | × 27 |
+| `SweepAndPrune_3D` | × 27 |
+| `linkCells`, initialisation | × 5 |
+| `OBB_2D::intersects` | × 4,6 |
+| copie de `std::vector<mat9r>` | × 1,4 |
+| `PeriodicNearestNeighbors` | × 1,2 |
+| `linkCells`, remplissage | **environ 20 % plus lent** (vérifie que les corps sont dans la boîte) |
+
+Le reste est à peu près inchangé.
+
+### Fichiers volontairement non modifiés
+- Dérivés de code tiers : `powell_nr3`, `nr3_things`, `delaunay2D`, `KStest`, `Levenberg-Marquardt`, `profiler`.
+- Répertoires tiers : `tabulate`, `nano-confedit`, `weighted_voro2D`, `visualbase`, `seeSpheres`, `toofus-gate`,
+  doctest, catch, tclap…
+
+### Tests
+
+```sh
+cd doctests && make run
+```
+
+De 97 à 206 cas de test, plus 5 pour `TOOFUS_LEGACY_NUMERICS` (`doctests/legacy/`, programme séparé car la macro
+doit être la même partout). Les tests exécutent environ 79 % des lignes des headers testés. Vérifiés avec clang, GCC 16 et les « sanitizers » mémoire et comportement indéfini.
+
+Sans test : `glTools` et `glutTools` (OpenGL), `fmtLogger`, `profiler`, `TermMenu` dans un vrai terminal,
+`delaunay2D`, `Levenberg-Marquardt`, et les octrees incomplets cités plus bas.
+
+Les applications ont seulement été **compilées** (vérification de syntaxe) avec les nouveaux headers, pas exécutées.
+
+## 4. Points à trancher plus tard
+
+Rien n'a été changé pour ces points : il faut choisir le comportement voulu.
+
+### Peuvent changer des résultats
+- [ ] **Produits d'inertie** : `geoTool::inertiaDivMassTetrahedron` renvoie `+∫xy` hors diagonale. Le tenseur
+      d'inertie habituel a `-∫xy`. Convention voulue ? (un test existant fixe le signe actuel)
+- [ ] **Réseaux de neurones** : la dérivée est appliquée à une sortie *déjà activée*. C'est juste pour `dsigmoid`
+      et pour le `tanh` par défaut de `DANN`, mais faux pour `dTanh` (`NeuralNetwork`) et pour `"tanh"`,
+      `"sigmoid"`, `"ELU"` choisis avec `Neuron::setActivation`.
+- [ ] **`NeuralNetwork::train`** : l'erreur de la couche cachée est calculée après la mise à jour de `W_ho`
+      (l'usage est de la calculer avant).
+- [ ] **`-2^2` vaut 4** dans tous les analyseurs d'expressions (−4 en Python ou Fortran).
+- [ ] **`nanoExprParser2`, variable inconnue** : renvoie 0 et `true` (un test existant le fixe). En faire une erreur ?
+- [ ] **`PeriodicNearestNeighbors::getNeighbors(dmax)`** oublie des voisins si `dmax > 1/gridSize`. Erreur, ou
+      recherche sur plus de cellules ?
+- [ ] **`histo::pdfNumBinsRange`** compte les valeurs inférieures à `min` dans la première classe.
+- [ ] **`vectorPolarPlot`** : la « CDF » est une somme cumulée des angles, pas une fréquence cumulée. À revoir.
+
+### Effets de bord et interface
+- [ ] **`ColorTable`** : le constructeur appelle `srand(1234)`, ce qui réinitialise `rand()` pour toute l'application.
+- [ ] **`ColorTable`, couleurs aléatoires** : faute de frappe probable dans la distance (`r - prev_g`).
+- [ ] **`kwParser2::addKw`** ne remplace pas un mot-clé déjà défini.
+- [ ] **`fileTool::GetFileExt("/a.b/fichier")`** renvoie `b/fichier` (la version `cpp20` renvoie une chaîne vide).
+
+### À finir ou à supprimer
+- [ ] `histo::entropyFisher` renvoie toujours 0.
+- [ ] `linkCells` : `HALF_CONNECTED` n'est pas implémenté.
+- [ ] `proximitySearch/AABB_3D_octree.hpp` et `OBB_3D_octree.hpp` ne compilent pas (`AABB_3D`, `OBB_3D.hpp` absents).
+- [ ] `delaunay2D.hpp` n'inclut pas `<iostream>` : il ne compile pas seul.
+- [ ] `profiler.hpp` : la partie MPI ne compile pas avec `__MPI`.
+- [ ] `DeepNeuralNetwork.hpp` avant C++17 : utilisable dans un seul `.cpp`.
+- [ ] `catch_unit_tests/` : `catch.hpp` ne compile pas sur Mac ARM (instruction x86). Le mettre à jour, ou abandonner
+      ces tests au profit de `doctests/` ?

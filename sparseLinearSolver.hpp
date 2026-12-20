@@ -3,20 +3,24 @@
 #ifndef SPARSE_LINEAR_SOLVER_H
 #define SPARSE_LINEAR_SOLVER_H
 
+#include <algorithm>
 #include <cmath>
 #include <iostream>
 #include <numeric>
-#include <unordered_set>
 #include <vector>
 
 class SparseLinearSolver {
 private:
   std::vector<double> values;   // Non-zero values of the matrix
-  std::vector<int> col_indices; // Corresponding column indices
+  std::vector<int> col_indices; // Corresponding column indices (sorted in each row)
   std::vector<int> row_ptrs;    // Row pointers
   int n;                        // Matrix size (n x n)
 
-  std::unordered_set<int> hashes; // Set to store unique (row, col) hashes
+  struct Triplet {
+    int row, col;
+    double value;
+  };
+  std::vector<Triplet> pending; // Added values that are waiting for finalize
 
 public:
   SparseLinearSolver(int size) : n(size) {
@@ -32,39 +36,62 @@ public:
     }
   }
 
-  // Add a value to the matrix at the specified (row, col)
+  // Add a value to the matrix at the specified (row, col).
+  // The values can be added in any order; they are cumulated when (row, col) is added several times.
+  // finalize must then be called before using the matrix
   void add_value(int row, int col, double value) {
     if (value == 0.0) { return; }
-
-    int hash = row * n + col; // Create a unique hash for each position (row, col)
-
-    // Check if this hash already exists in the set
-    if (hashes.count(hash)) { // contains is c++20, so we use count
-      // If the hash exists, we need to find the index where the (row, col) is stored
-      for (int i = row_ptrs[row]; i < row_ptrs[row + 1]; ++i) {
-        if (col_indices[i] == col) {
-          // Found the existing position, add the new value to the current value
-          values[i] += value;
-          return; // No need to add a new entry
-        }
-      }
-    } else {
-      hashes.insert(hash);
-      values.push_back(value);
-      col_indices.push_back(col);
-      row_ptrs[row + 1]++; // Increment the number of elements in this row
+    if (row < 0 || row >= n || col < 0 || col >= n) {
+      std::cerr << "@SparseLinearSolver::add_value, (" << row << ", " << col << ") is out of range\n";
+      return;
     }
+
+    // If the position already exists in the finalized matrix, the value is directly cumulated
+    auto first = col_indices.begin() + row_ptrs[row];
+    auto last  = col_indices.begin() + row_ptrs[row + 1];
+    auto it    = std::lower_bound(first, last, col);
+    if (it != last && *it == col) {
+      values[it - col_indices.begin()] += value;
+      return;
+    }
+
+    pending.push_back({row, col, value});
   }
 
-  // Finalize the row pointers to point to the correct ends of each row
+  // Build the compressed rows with all the added values
   void finalize() {
-    // Now accumulate the row_ptrs array
+    if (pending.empty()) { return; }
+
+    std::vector<Triplet> all;
+    all.reserve(values.size() + pending.size());
+    for (int row = 0; row < n; row++) {
+      for (int j = row_ptrs[row]; j < row_ptrs[row + 1]; j++) { all.push_back({row, col_indices[j], values[j]}); }
+    }
+    all.insert(all.end(), pending.begin(), pending.end());
+    pending.clear();
+
+    std::stable_sort(all.begin(), all.end(), [](const Triplet &a, const Triplet &b) {
+      return (a.row != b.row) ? a.row < b.row : a.col < b.col;
+    });
+
+    values.clear();
+    col_indices.clear();
+    std::fill(row_ptrs.begin(), row_ptrs.end(), 0);
+    for (size_t i = 0; i < all.size(); i++) {
+      if (i > 0 && all[i].row == all[i - 1].row && all[i].col == all[i - 1].col) {
+        values.back() += all[i].value;
+      } else {
+        values.push_back(all[i].value);
+        col_indices.push_back(all[i].col);
+        row_ptrs[all[i].row + 1]++;
+      }
+    }
     for (int i = 1; i <= n; i++) { row_ptrs[i] += row_ptrs[i - 1]; }
   }
 
   // Matrix-vector multiplication: result = A * x
   void multiply(const std::vector<double> &x, std::vector<double> &result) const {
-    std::fill(result.begin(), result.end(), 0.0);
+    result.assign(n, 0.0);
     for (int row = 0; row < n; row++) {
       for (int j = row_ptrs[row]; j < row_ptrs[row + 1]; j++) { result[row] += values[j] * x[col_indices[j]]; }
     }
@@ -73,14 +100,18 @@ public:
   // Conjugate Gradient Solver (CG) for solving Ax = b
   bool solve_CG(const std::vector<double> &b, std::vector<double> &x, double tol = 1e-6, int max_iter = 1000) const {
     std::vector<double> r(n), p(n), Ap(n);
+    x.resize(n, 0.0);
     multiply(x, Ap);
     for (int i = 0; i < n; i++) { r[i] = b[i] - Ap[i]; }
     p             = r;
     double rs_old = std::inner_product(r.begin(), r.end(), r.begin(), 0.0);
+    if (std::sqrt(rs_old) < tol) { return true; } // x is already the solution
 
     for (int iter = 0; iter < max_iter; iter++) {
       multiply(p, Ap);
-      double alpha = rs_old / std::inner_product(p.begin(), p.end(), Ap.begin(), 0.0);
+      double pAp = std::inner_product(p.begin(), p.end(), Ap.begin(), 0.0);
+      if (pAp == 0.0) { return false; } // the matrix is singular (or not positive-definite)
+      double alpha = rs_old / pAp;
       for (int i = 0; i < n; i++) { x[i] += alpha * p[i]; }
       for (int i = 0; i < n; i++) { r[i] -= alpha * Ap[i]; }
 
@@ -98,7 +129,7 @@ public:
 
 #endif // SPARSE_LINEAR_SOLVER_H
 
-#if 1
+#if 0
 
 #include <iostream>
 

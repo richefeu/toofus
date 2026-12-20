@@ -16,10 +16,12 @@
 #ifndef FITCDF_HPP
 #define FITCDF_HPP
 
+#include <algorithm>
 #include <cmath>
 #include <functional>
 #include <iostream>
 #include <map>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -27,7 +29,7 @@
 #include "powell_nr3.hpp"
 
 // Tsallis q-exponetial
-double eq(double q, double x) {
+inline double eq(double q, double x) {
   if (q == 1.0) return exp(x);
   double minus = 1.0 - q;
   double n     = 1.0 + minus * x;
@@ -36,28 +38,29 @@ double eq(double q, double x) {
 }
 
 // Normalisation coefficient for q-gaussian function
-double C(double q) {
+inline double C(double q) {
   const double sqrtPi = sqrt(M_PI);
   if (q < 1.0) {
     double onemq   = 1.0 - q;
     double threemq = 3.0 - q;
-    return 2.0 * sqrtPi * tgamma(1.0 / onemq) / (threemq * sqrt(onemq) * tgamma(threemq / (2.0 * onemq)));
+    // lgamma is used because tgamma overflows when q is close to 1
+    return 2.0 * sqrtPi * exp(lgamma(1.0 / onemq) - lgamma(threemq / (2.0 * onemq))) / (threemq * sqrt(onemq));
   } else if (q == 1.0) {
     return sqrtPi;
   } else if (q < 3.0) {
     double qm1 = q - 1.0;
-    return sqrtPi * tgamma((3.0 - q) / (2.0 * qm1)) / (sqrt(qm1) * tgamma(1.0 / qm1));
+    return sqrtPi * exp(lgamma((3.0 - q) / (2.0 * qm1)) - lgamma(1.0 / qm1)) / sqrt(qm1);
   }
   return 0.0;
 }
 
-double qgauss(double beta, double Cq, double q, double x) {
+inline double qgauss(double beta, double Cq, double q, double x) {
   return (sqrt(beta) / Cq) * eq(q, -beta * x * x);
 }
 
 // Function to evalute the value of integral from -infty to x
 // n is the number of divisions between -10 and x
-double qgauss_cdf(double beta, double Cq, double q, double x, double n) {
+inline double qgauss_cdf(double beta, double Cq, double q, double x, double n) {
   // if (q<1.0 || q >= 3.0) return 0.0;
 
   double a = -5.0;

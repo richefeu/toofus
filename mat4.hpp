@@ -17,9 +17,13 @@
 #define MAT4_HPP
 
 #include <algorithm>
-#include <string>
-#include <sstream>
+#include <cmath>
+#include <cstddef>
 #include <iomanip>
+#include <iostream>
+#include <sstream>
+#include <string>
+#include <utility>
 
 #include "vec2.hpp"
 
@@ -33,15 +37,8 @@ public:
   // mat4(mat4sym & m): xx(m.xx), xy(m.xy), yx(m.xy), yy(m.yy) { }
   mat4(const T XX, const T XY, const T YX, const T YY) : xx(XX), xy(XY), yx(YX), yy(YY) {}
   mat4(const T M[]) : xx(M[0]), xy(M[1]), yx(M[2]), yy(M[3]) {}
-  mat4(const mat4 &M) : xx(M.xx), xy(M.xy), yx(M.yx), yy(M.yy) {}
-
-  mat4 &operator=(const mat4 &M) {
-    xx = M.xx;
-    xy = M.xy;
-    yx = M.yx;
-    yy = M.yy;
-    return (*this);
-  }
+  mat4(const mat4 &M)            = default;
+  mat4 &operator=(const mat4 &M) = default;
 
   // Constants
   static mat4 unit() {
@@ -117,7 +114,7 @@ public:
   /// Returns a new matrix which is the transpose of the current matrix.
   ///
   /// \return A new matrix which is the transpose of the current matrix.
-  mat4 transposed() {
+  mat4 transposed() const {
     return mat4(xx, yx, xy, yy);
   }
 
@@ -133,6 +130,7 @@ public:
   void eigenvalues(double &v1, double &v2, bool &swapped) const {
     v1 = 0.5 * (xx + yy) + sqrt((0.5 * (xx - yy)) * (0.5 * (xx - yy)) + xy * xy);
     v2 = 0.5 * (xx + yy) - sqrt((0.5 * (xx - yy)) * (0.5 * (xx - yy)) + xy * xy);
+    swapped = false;
     if (v2 > v1) {
       double swap = v1;
       v1          = v2;
@@ -148,7 +146,7 @@ public:
   ///
   /// \param[out] V Matrix to store the eigenvectors.
   /// \param[out] D Matrix to store the eigenvalues.
-  void eigen(mat4 &V, mat4 &D) {
+  void eigen(mat4 &V, mat4 &D) const {
     double TT  = xx + yy;
     double det = xx * yy - xy * yx;
     double L1  = 0.5 * TT + sqrt(0.25 * TT * TT - det); // eigenval
@@ -213,27 +211,36 @@ public:
     // Set B and D values to the diagonal of the input matrix
     B.x = D.xx = A.xx;
     B.y = D.yy = A.yy;
+    D.xy = D.yx = 0;
+
+#ifdef TOOFUS_LEGACY_NUMERICS
+    const double scale = 1.0;
+#else
+    const double scale = normSup(); // the thresholds are relative to the largest term
+#endif
+    const double tolSum   = 1.0e-15 * scale;
+    const double tolTheta = 1.0e-20 * scale;
 
     // Rotate until off-diagonal elements of input matrix are zero
     for (int sweep = 0; sweep++ < 50;) {
       double sum = fabs(A.xy);
       double thresh;
 
-      if (fabs(sum) < 1.0e-15) return rot;
+      if (sum == 0.0 || sum < tolSum) return rot;
 
       thresh   = (sweep < 4) ? sum * 0.2 / 4.0 : 0.0; // First three sweeps?
       double g = 100.0 * fabs(A.xy);                  // TBC!!
 
       // After 4 sweeps, skip the rotation if the
       // off-diagonal element is small.
-      if ((sweep > 4) && (g < 1.0e-15)) A.xy = 0.0;
+      if ((sweep > 4) && (g < tolSum)) A.xy = 0.0;
       else if (fabs(A.xy) > thresh) {
 
         double h = D.yy - D.xx;
         double c, s, t; // cosine, sine, tangent of rotation angle
         double tau;
 
-        if (g < 1.0e-20) t = A.xy / h;
+        if (g < tolTheta) t = A.xy / h;
         else {
           double theta = 0.5 * h / A.xy;
           t            = 1.0 / (fabs(theta) + sqrt(1.0 + theta * theta));
@@ -292,7 +299,7 @@ public:
     return true;
   }
 
-  mat4 get_inverse() {
+  mat4 get_inverse() const {
     double det = xx * yy - xy * yx;
     // if (fabs(det) < 1.0e-20) return false; // inverse cannot be calculated
     double xx1(xx), xy1(xy), yx1(yx), yy1(yy);
@@ -340,7 +347,7 @@ public:
     double S2 = sqrt(val2 * val2 + 4.0 * val1 * val1);
     // singular values
     double sv1 = sqrt((S1 + S2) / 2.0);
-    double sv2 = sqrt((S1 - S2) / 2.0);
+    double sv2 = sqrt(std::max(0.0, S1 - S2) / 2.0); // S1 - S2 can be slightly negative (round-off)
 
     S.xx = sv1;
     S.yy = sv2;
@@ -351,10 +358,13 @@ public:
     double phi = 0.5 * atan2(2.0 * val3, val4);
     double s11 = (xx * cos(theta) + yx * sin(theta)) * cos(phi) + (xy * cos(theta) + yy * sin(theta)) * sin(phi);
     double s22 = (xx * sin(theta) - yx * cos(theta)) * sin(phi) + (-xy * sin(theta) + yy * cos(theta)) * cos(phi);
-    V.xx       = s11 / fabs(s11) * cos(phi);
-    V.xy       = -s22 / fabs(s22) * sin(phi);
-    V.yx       = s11 / fabs(s11) * sin(phi);
-    V.yy       = s22 / fabs(s22) * cos(phi);
+    // signs of s11 and s22 (a null singular value must not give nan)
+    double sgn1 = (s11 < 0.0) ? -1.0 : 1.0;
+    double sgn2 = (s22 < 0.0) ? -1.0 : 1.0;
+    V.xx        = sgn1 * cos(phi);
+    V.xy        = -sgn2 * sin(phi);
+    V.yx        = sgn1 * sin(phi);
+    V.yy        = sgn2 * cos(phi);
   }
 
   bool square_root(mat4 &SqR) const {

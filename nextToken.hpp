@@ -59,7 +59,7 @@ public:
   }
 
   bool isIgnored(char C) {
-    if (isspace(C)) return true;
+    if (isspace((unsigned char)C)) return true;
     if (C == targetCharacter) {
       reachTarget = true;
       return false;
@@ -77,6 +77,7 @@ public:
     // Ignored characters
     while (is.good()) {
       C = (char)(is.get());
+      if (!is) return; // nothing more to read
       if (C == 34) {
         // Read up to the next quotation mark
         C = (char)(is.get());
@@ -95,17 +96,19 @@ public:
     // Now read the token up to the next ignored character
     while (is.good()) {
       C = (char)(is.get());
+      if (!is) return; // the token is the last one
       if (isIgnored(C) == true) break;
       else { token += C; }
     }
 
     // Seek to the next readable token (with >>)
     while (is.good()) {
-      if (isIgnored(C) == false) {
+      if (C == 34 || isIgnored(C) == false) { // an opening quotation mark has to be read by the next call
         is.seekg(-1, std::ios::cur);
         return;
       }
       C = (char)(is.get());
+      if (!is) return;
     }
   }
 };

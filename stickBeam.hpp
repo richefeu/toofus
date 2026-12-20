@@ -158,6 +158,7 @@ struct beam {
       return;
     }
 
+    if (xpos.empty()) return;
     size_t nbNodes = xpos.size();
     size_t nbElems = nbNodes - 1;
     Nxo.resize(nbElems, 0.0);
@@ -196,6 +197,7 @@ struct beam {
    * @post The internal actions are computed.
    */
   void computeInternalActions() {
+    if (xpos.empty()) return;
     size_t nbNodes = xpos.size();
     size_t nbElems = nbNodes - 1;
 
@@ -236,6 +238,7 @@ struct beam {
    * @post The stress at the nodes is computed.
    */
   void computeNodeStress() {
+    if (xpos.empty()) return;
     size_t nbNodes = xpos.size();
     size_t nbElems = nbNodes - 1;
     double S       = M_PI * radius * radius;
@@ -276,6 +279,7 @@ struct beam {
    *       based on the given stress limits.
    */
   std::vector<bool> getNodeBreakageStatus(double sigmaMax, double tauMax) {
+    if (xpos.empty()) return std::vector<bool>();
     size_t nbNodes = xpos.size();
     size_t nbElems = nbNodes - 1;
 
@@ -308,8 +312,8 @@ struct beam {
    *       of the beam.
    */
   std::vector<double> getBrokenParts(std::vector<bool> &brk) {
+    if (xpos.empty()) return std::vector<double>();
     size_t nbNodes = xpos.size();
-    size_t nbElems = nbNodes - 1;
 
     std::vector<double> length;
     double x0 = xpos[0];
@@ -354,6 +358,7 @@ struct beam {
    * element of the beam are printed.
    */
   void print() {
+    if (xpos.empty()) return;
     size_t nbNodes = xpos.size();
     size_t nbElems = nbNodes - 1;
 

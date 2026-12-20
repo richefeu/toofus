@@ -16,6 +16,8 @@
 #ifndef LINKCELLS_2D_HPP
 #define LINKCELLS_2D_HPP
 
+#include <cmath>
+#include <cstddef>
 #include <vector>
 
 #include "AABB_2D.hpp"
@@ -26,9 +28,6 @@ class AABB_2D_Cell {
 public:
   std::vector<size_t> bodies;         ///< Holded bodies identifiers
   std::vector<AABB_2D_Cell *> pcells; ///< Surroundind cells (+ current cell)
-
-  AABB_2D_Cell() {}
-  ~AABB_2D_Cell() {}
 };
 
 class linkCells2D {
@@ -43,8 +42,28 @@ public:
   vec2ui N;                                     ///< Number of cells in each direction (x, y, and z)
 
   // Ctor
-  linkCells2D(AABB_2D &Box, vec2r &CellMinSizes) : box(Box), minSizes(CellMinSizes) {
+  linkCells2D(const AABB_2D &Box, const vec2r &CellMinSizes) : box(Box), minSizes(CellMinSizes) {
     init();
+  }
+
+  // The cells hold pointers to each others, so they need to be linked again when they are copied
+  linkCells2D(const linkCells2D &other)
+      : factor(other.factor), box(other.box), minSizes(other.minSizes), cells(other.cells),
+        oversized_bodies(other.oversized_bodies), N(other.N) {
+    link();
+  }
+
+  linkCells2D &operator=(const linkCells2D &other) {
+    if (this != &other) {
+      factor           = other.factor;
+      box              = other.box;
+      minSizes         = other.minSizes;
+      cells            = other.cells;
+      oversized_bodies = other.oversized_bodies;
+      N                = other.N;
+      link();
+    }
+    return *this;
   }
 
   // Dtor
@@ -60,13 +79,9 @@ public:
    * its neighboring cells and the oversized bodies cell.
    */
   void init() {
-    // Partition
-    N.x = (unsigned int)floor((box.max.x - box.min.x) / minSizes.x);
-    N.y = (unsigned int)floor((box.max.y - box.min.y) / minSizes.y);
-
-    // We've got at least one element per side
-    if (N.x < 1) N.x = 1;
-    if (N.y < 1) N.y = 1;
+    // Partition (we've got at least one element per side)
+    N.x = numberOfCells(box.max.x - box.min.x, minSizes.x);
+    N.y = numberOfCells(box.max.y - box.min.y, minSizes.y);
 
     // Cell dimensions
     double dx, dy;
@@ -75,33 +90,10 @@ public:
 
     factor.set((dx > 0.0) ? 1.0 / dx : 0.0, (dy > 0.0) ? 1.0 / dy : 0.0);
 
-    // Reserve memory
-    AABB_2D_Cell A;
-    std::vector<AABB_2D_Cell> jvec;
-    for (size_t j = 0; j < N.y; ++j) jvec.push_back(A);
-    for (size_t i = 0; i < N.x; ++i) cells.push_back(jvec);
+    // Reserve memory (the cells are all empty after an init)
+    cells.assign(N.x, std::vector<AABB_2D_Cell>(N.y));
 
-    // Link the cells
-    size_t ix0, ix1;
-    size_t iy0, iy1;
-    for (size_t ix = 0; ix < N.x; ++ix) {
-      for (size_t iy = 0; iy < N.y; ++iy) {
-
-        ix0 = (ix > 0) ? ix - 1 : N.x - 1;
-        ix1 = (ix < N.x - 1) ? ix + 1 : 0;
-        iy0 = (iy > 0) ? iy - 1 : N.y - 1;
-        iy1 = (iy < N.y - 1) ? iy + 1 : 0;
-
-        std::vector<size_t> xxx{ix0, ix, ix1};
-        std::vector<size_t> yyy{iy0, iy, iy1};
-
-        for (auto iix : xxx) {
-          for (auto iiy : yyy) { cells[ix][iy].pcells.push_back(&cells[iix][iiy]); }
-        }
-
-        cells[ix][iy].pcells.push_back(&oversized_bodies); // any cell 'see' the oversized_bodies
-      }
-    }
+    link();
   }
 
   /**
@@ -111,8 +103,8 @@ public:
    * typically called after all bodies have been updated.
    */
   void clear() {
-    for (size_t ix = 0; ix < N.x; ++ix) {
-      for (size_t iy = 0; iy < N.y; ++iy) { cells[ix][iy].bodies.clear(); }
+    for (size_t ix = 0; ix < cells.size(); ++ix) {
+      for (size_t iy = 0; iy < cells[ix].size(); ++iy) { cells[ix][iy].bodies.clear(); }
     }
     oversized_bodies.bodies.clear();
   }
@@ -128,45 +120,68 @@ public:
    * @param pos the position of the body
    * @param aabb the AABB of the body
    */
-  void add_body(size_t B, vec2r &pos, AABB_2D &aabb) {
-    int ix, iy;
-    // vec2r diag =  aabb.max - aabb.min;
+  void add_body(size_t B, const vec2r &pos, const AABB_2D &aabb) {
     double surf = fabs((aabb.max.x - aabb.min.x) * (aabb.max.y - aabb.min.y));
-    // if (diag.x > minSizes.x || diag.y > minSizes.y)
     if (surf >= fabs(minSizes.x * minSizes.y)) oversized_bodies.bodies.push_back(B);
-    else {
-      ix = (int)trunc((pos.x - box.min.x) * factor.x);
-      iy = (int)trunc((pos.y - box.min.y) * factor.y);
-
-      if (ix < 0 || ix >= (int)N.x) {
-        oversized_bodies.bodies.push_back(B);
-        return;
-      }
-      if (iy < 0 || iy >= (int)N.y) {
-        oversized_bodies.bodies.push_back(B);
-        return;
-      }
-      cells[ix][iy].bodies.push_back(B);
-    }
+    else add_body(B, pos);
   }
 
   /**
    * @brief Add a body to a cell based on its position.
    *
    * This method calculates the cell indices for the given position and adds
-   * the body to the corresponding cell. It assumes that the position is within
-   * the bounds of the overall bounding box.
+   * the body to the corresponding cell. If the position is outside the overall
+   * bounding box, the body is added to the list of oversized bodies.
    *
    * @param B The body ID to add.
    * @param pos The position of the body.
    */
-  void add_body(size_t B, vec2r &pos) {
-    int ix, iy;
+  void add_body(size_t B, const vec2r &pos) {
+    // Not truncated yet, so that a position far outside the box (or NaN) is correctly managed
+    const double cx   = (pos.x - box.min.x) * factor.x;
+    const double cy   = (pos.y - box.min.y) * factor.y;
+    const bool inside = (cx > -1.0) & (cx < (double)N.x) & (cy > -1.0) & (cy < (double)N.y);
+    if (inside) {
+      cells[(size_t)(long)cx][(size_t)(long)cy].bodies.push_back(B);
+    } else {
+      oversized_bodies.bodies.push_back(B);
+    }
+  }
 
-    ix = (int)trunc((pos.x - box.min.x) * factor.x);
-    iy = (int)trunc((pos.y - box.min.y) * factor.y);
+private:
+  static unsigned int numberOfCells(double length, double minSize) {
+    if (!(minSize > 0.0)) return 1;
+    double n = floor(length / minSize);
+    return (n >= 1.0) ? (unsigned int)n : 1;
+  }
 
-    cells[ix][iy].bodies.push_back(B);
+  // Set the (at most 3) different indices around i, with periodicity. It returns the number of indices
+  static int around(size_t i, size_t n, size_t (&ids)[3]) {
+    int nb = 0;
+    if (n > 1) ids[nb++] = (i > 0) ? i - 1 : n - 1;
+    ids[nb++]   = i;
+    size_t next = (i + 1 < n) ? i + 1 : 0;
+    if (next != i && next != ids[0]) ids[nb++] = next;
+    return nb;
+  }
+
+  // Set the pointers to the surrounding cells (each one is referenced only once)
+  void link() {
+    size_t xxx[3], yyy[3];
+    for (size_t ix = 0; ix < cells.size(); ++ix) {
+      int nx = around(ix, cells.size(), xxx);
+      for (size_t iy = 0; iy < cells[ix].size(); ++iy) {
+        int ny = around(iy, cells[ix].size(), yyy);
+
+        std::vector<AABB_2D_Cell *> &pcells = cells[ix][iy].pcells;
+        pcells.clear();
+        pcells.reserve((size_t)(nx * ny) + 1);
+        for (int i = 0; i < nx; ++i) {
+          for (int j = 0; j < ny; ++j) { pcells.push_back(&cells[xxx[i]][yyy[j]]); }
+        }
+        pcells.push_back(&oversized_bodies); // any cell 'see' the oversized_bodies
+      }
+    }
   }
 };
 

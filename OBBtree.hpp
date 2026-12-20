@@ -18,6 +18,7 @@
 
 #include <algorithm> // for std::sort
 #include <cmath>
+#include <iostream>
 #include <utility> // for std::pair
 #include <vector>
 
@@ -45,8 +46,8 @@ public:
   OBBnode *first;
   OBBnode *second;
   T data;
-  OBBnode() : boundary(), first(nullptr), second(nullptr) {}
-  bool isLeaf() {
+  OBBnode() : boundary(), first(nullptr), second(nullptr), data() {}
+  bool isLeaf() const {
     return (first == nullptr && second == nullptr);
   }
 };
@@ -60,8 +61,19 @@ public:
     reset(root);
   }
 
+  // The nodes are owned by the tree, so they are duplicated when the tree is copied
+  OBBtree(const OBBtree &other) : root(copyNode(other.root)) {}
+  OBBtree(OBBtree &&other) noexcept : root(other.root) {
+    other.root = nullptr;
+  }
+  OBBtree &operator=(OBBtree other) noexcept { // 'other' is already a copy
+    std::swap(root, other.root);
+    return *this;
+  }
+
   void reset(OBBnode<T> *node) {
     if (node == nullptr) return;
+    if (node == root) root = nullptr; // so that it will not be deleted twice
 
     // first delete subtrees
     reset(node->first);
@@ -69,7 +81,16 @@ public:
 
     // then delete the node
     delete node;
-    node = nullptr;
+  }
+
+  static OBBnode<T> *copyNode(const OBBnode<T> *node) {
+    if (node == nullptr) return nullptr;
+    OBBnode<T> *cpy = new OBBnode<T>();
+    cpy->boundary   = node->boundary;
+    cpy->data       = node->data;
+    cpy->first      = copyNode(node->first);
+    cpy->second     = copyNode(node->second);
+    return cpy;
   }
 
   static void subdivide(std::vector<OBBbundle<T>> &OBBs, std::vector<OBBbundle<T>> &first_OBBs,

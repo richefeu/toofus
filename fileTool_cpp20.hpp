@@ -9,10 +9,12 @@
 // permission of the authors.
 // It is coded for academic purposes.
 
-#ifndef FILETOOL_HPP
-#define FILETOOL_HPP
+#ifndef FILETOOL_CPP20_HPP
+#define FILETOOL_CPP20_HPP
 
+#include <algorithm>
 #include <cctype>
+#include <cstring>
 #include <filesystem> // C++17/20
 #include <fstream>
 #include <iostream>
@@ -31,10 +33,10 @@ public:
   // --- Modern alternative: std::all_of + std::isdigit ---
   static bool containsOnlyDigits(const char *str) {
     // C++20: Utilisation de std::all_of pour une vérification plus claire
-    return std::all_of(str, str + std::strlen(str), [](char c) { return std::isdigit(c); });
+    return std::all_of(str, str + std::strlen(str), [](unsigned char c) { return std::isdigit(c) != 0; });
   }
   static bool containsOnlyDigits(const std::string &str) {
-    return std::all_of(str.begin(), str.end(), [](char c) { return std::isdigit(c); });
+    return std::all_of(str.begin(), str.end(), [](unsigned char c) { return std::isdigit(c) != 0; });
   }
 
   // --- Modern alternative: fs::exists ---
@@ -58,7 +60,8 @@ public:
   static std::string GetFileExt(const std::string &FileName) {
     // C++20: Utilisation de fs::path::extension
     fs::path p(FileName);
-    return p.extension().string().substr(1); // Supprime le point initial
+    std::string ext = p.extension().string();
+    return ext.empty() ? ext : ext.substr(1); // Supprime le point initial
   }
 
   // --- Modern alternative: fs::path::parent_path ---
@@ -90,7 +93,7 @@ public:
    * @brief Creates a directory with the given name.
    * @param folder The name of the directory to be created.
    */
-  static void create_folder(std::string &folder) {
+  static void create_folder(const std::string &folder) {
     create_folder(folder.c_str());
   }
   static void create_folder(const char *folder) {
@@ -103,4 +106,4 @@ public:
   }
 };
 
-#endif // FILETOOL_HPP
+#endif // FILETOOL_CPP20_HPP

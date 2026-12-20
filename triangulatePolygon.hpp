@@ -52,7 +52,8 @@ public:
     int n = (int)contour.size();
     if (n < 3) return false;
 
-    int *V = new int[n];
+    std::vector<int> polygon(n); // freed whatever the way we leave the function
+    int *V = polygon.data();
 
     // we want a counter-clockwise polygon in V
 
@@ -103,8 +104,6 @@ public:
         count = 2 * nv;
       }
     }
-
-    delete[] V;
 
     return true;
   }

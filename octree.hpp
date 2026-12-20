@@ -16,7 +16,10 @@
 #ifndef OCTREE_HPP
 #define OCTREE_HPP
 
+#include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <utility>
 #include <vector>
 
 struct ot_Point {
@@ -243,7 +246,7 @@ struct ot_Box : public ot_Shape {
      */
     double dy = c.y - std::max(ymin, std::min(c.y, ymax));
     double dz = c.z - std::max(zmin, std::min(c.z, zmax));
-    return (dx * dx + dy * dy + dz * dz) < (c.r * c.r);
+    return (dx * dx + dy * dy + dz * dz) <= (c.r * c.r); // <= for consistency with ot_Sphere::contains
   }
 };
 
@@ -255,14 +258,40 @@ private:
 
   bool divided;
 
-  OcTree *xmin_ymin_zmin;
-  OcTree *xmax_ymin_zmin;
-  OcTree *xmax_ymax_zmin;
-  OcTree *xmin_ymax_zmin;
-  OcTree *xmin_ymin_zmax;
-  OcTree *xmax_ymin_zmax;
-  OcTree *xmax_ymax_zmax;
-  OcTree *xmin_ymax_zmax;
+  OcTree *xmin_ymin_zmin{nullptr};
+  OcTree *xmax_ymin_zmin{nullptr};
+  OcTree *xmax_ymax_zmin{nullptr};
+  OcTree *xmin_ymax_zmin{nullptr};
+  OcTree *xmin_ymin_zmax{nullptr};
+  OcTree *xmax_ymin_zmax{nullptr};
+  OcTree *xmax_ymax_zmax{nullptr};
+  OcTree *xmin_ymax_zmax{nullptr};
+
+  // A node at the maximum depth is no more divided, it can hold more than 'capacity' points.
+  // Without this limit, the subdivision never ends if more than 'capacity' points are at the same position
+  static constexpr int maxDepth = 48;
+  int depth{0};
+
+  /// Deletes the eight child nodes (and, recursively, all the nodes below)
+  void deleteChildren() {
+    delete xmin_ymin_zmin;
+    delete xmax_ymin_zmin;
+    delete xmax_ymax_zmin;
+    delete xmin_ymax_zmin;
+    delete xmin_ymin_zmax;
+    delete xmax_ymin_zmax;
+    delete xmax_ymax_zmax;
+    delete xmin_ymax_zmax;
+    xmin_ymin_zmin = nullptr;
+    xmax_ymin_zmin = nullptr;
+    xmax_ymax_zmin = nullptr;
+    xmin_ymax_zmin = nullptr;
+    xmin_ymin_zmax = nullptr;
+    xmax_ymin_zmax = nullptr;
+    xmax_ymax_zmax = nullptr;
+    xmin_ymax_zmax = nullptr;
+    divided        = false;
+  }
 
   /**
    * Subdivides the current octree node into eight child nodes.
@@ -293,7 +322,15 @@ private:
     xmax_ymin_zmax = new OcTree(xmid, ymin, zmid, xmax, ymid, zmax, capacity);
     xmax_ymax_zmax = new OcTree(xmid, ymid, zmid, xmax, ymax, zmax, capacity);
     xmin_ymax_zmax = new OcTree(xmin, ymid, zmid, xmid, ymax, zmax, capacity);
-    divided        = true;
+    xmin_ymin_zmin->depth = depth + 1;
+    xmax_ymin_zmin->depth = depth + 1;
+    xmax_ymax_zmin->depth = depth + 1;
+    xmin_ymax_zmin->depth = depth + 1;
+    xmin_ymin_zmax->depth = depth + 1;
+    xmax_ymin_zmax->depth = depth + 1;
+    xmax_ymax_zmax->depth = depth + 1;
+    xmin_ymax_zmax->depth = depth + 1;
+    divided               = true;
   }
 
 public:
@@ -327,7 +364,7 @@ public:
    * @param capacity_ The capacity of the OcTree, i.e. the maximum number of
    * points that can be stored.
    */
-  OcTree(ot_Box &boundary_, size_t capacity_) {
+  OcTree(const ot_Box &boundary_, size_t capacity_) {
     boundary = boundary_;
     capacity = capacity_;
     divided  = false;
@@ -360,6 +397,41 @@ public:
     divided       = false;
   }
 
+  /// Copy an octree (deep copy: the nodes are not shared)
+  OcTree(const OcTree &other)
+      : boundary(other.boundary), capacity(other.capacity), points(other.points), divided(other.divided),
+        depth(other.depth) {
+    if (other.xmin_ymin_zmin) xmin_ymin_zmin = new OcTree(*other.xmin_ymin_zmin);
+    if (other.xmax_ymin_zmin) xmax_ymin_zmin = new OcTree(*other.xmax_ymin_zmin);
+    if (other.xmax_ymax_zmin) xmax_ymax_zmin = new OcTree(*other.xmax_ymax_zmin);
+    if (other.xmin_ymax_zmin) xmin_ymax_zmin = new OcTree(*other.xmin_ymax_zmin);
+    if (other.xmin_ymin_zmax) xmin_ymin_zmax = new OcTree(*other.xmin_ymin_zmax);
+    if (other.xmax_ymin_zmax) xmax_ymin_zmax = new OcTree(*other.xmax_ymin_zmax);
+    if (other.xmax_ymax_zmax) xmax_ymax_zmax = new OcTree(*other.xmax_ymax_zmax);
+    if (other.xmin_ymax_zmax) xmin_ymax_zmax = new OcTree(*other.xmin_ymax_zmax);
+  }
+
+  OcTree &operator=(OcTree other) { // 'other' is a copy
+    std::swap(boundary, other.boundary);
+    std::swap(capacity, other.capacity);
+    std::swap(points, other.points);
+    std::swap(divided, other.divided);
+    std::swap(xmin_ymin_zmin, other.xmin_ymin_zmin);
+    std::swap(xmax_ymin_zmin, other.xmax_ymin_zmin);
+    std::swap(xmax_ymax_zmin, other.xmax_ymax_zmin);
+    std::swap(xmin_ymax_zmin, other.xmin_ymax_zmin);
+    std::swap(xmin_ymin_zmax, other.xmin_ymin_zmax);
+    std::swap(xmax_ymin_zmax, other.xmax_ymin_zmax);
+    std::swap(xmax_ymax_zmax, other.xmax_ymax_zmax);
+    std::swap(xmin_ymax_zmax, other.xmin_ymax_zmax);
+    std::swap(depth, other.depth);
+    return *this;
+  }
+
+  ~OcTree() {
+    deleteChildren();
+  }
+
   /**
    * Inserts a point into the OcTree.
    *
@@ -376,7 +448,7 @@ public:
   bool insert(ot_Point &point) {
     if (!boundary.contains(point)) { return false; }
 
-    if (points.size() < capacity) {
+    if (points.size() < capacity || depth >= maxDepth) {
       points.push_back(point);
       return true;
     } else {

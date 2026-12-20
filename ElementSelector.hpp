@@ -25,19 +25,19 @@
 template <class T> class ElementSelector {
 public:
   std::string inputOption;
-  size_t ID;
+  size_t ID{0};
   std::vector<size_t> ID_LIST;
 
-  double BOX_X0;
-  double BOX_Y0;
-  double BOX_X1;
-  double BOX_Y1;
+  double BOX_X0{0.0};
+  double BOX_Y0{0.0};
+  double BOX_X1{0.0};
+  double BOX_Y1{0.0};
 
-  double GRID_X0;
-  double GRID_Y0;
-  double GRID_LX;
-  double GRID_LY;
-  double GRID_TOL;
+  double GRID_X0{0.0};
+  double GRID_Y0{0.0};
+  double GRID_LX{0.0};
+  double GRID_LY{0.0};
+  double GRID_TOL{0.0};
 
   std::function<void(T *)> actionForNone;
   std::function<void(T *, size_t id)> actionForId;
@@ -70,8 +70,13 @@ public:
       for (size_t p = 0; p < ContainerSize(Obj); p++) {
         double x, y;
         getXY(Obj, p, x, y);
+#ifdef TOOFUS_LEGACY_NUMERICS
         double X0 = std::round((x - GRID_X0) / GRID_LX) * GRID_LX - 0.5 * GRID_TOL;
         double Y0 = std::round((y - GRID_Y0) / GRID_LY) * GRID_LY - 0.5 * GRID_TOL;
+#else
+        double X0 = GRID_X0 + std::round((x - GRID_X0) / GRID_LX) * GRID_LX - 0.5 * GRID_TOL;
+        double Y0 = GRID_Y0 + std::round((y - GRID_Y0) / GRID_LY) * GRID_LY - 0.5 * GRID_TOL;
+#endif
         double X1 = X0 + GRID_TOL;
         double Y1 = Y0 + GRID_TOL;
         if ((x >= X0 && x <= X1) || (y >= Y0 && y <= Y1)) { actionForId(Obj, p); }
@@ -109,7 +114,7 @@ public:
     } else if (ES.inputOption == "BOX") {
       is >> ES.BOX_X0 >> ES.BOX_Y0 >> ES.BOX_X1 >> ES.BOX_Y1;
 
-    } else {
+    } else if (ES.inputOption != "ALL") { // "ALL" has no parameter
       ES.inputOption = "NONE";
     }
 
