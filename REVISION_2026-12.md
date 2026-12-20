@@ -214,3 +214,8 @@ Les applications ont seulement été **compilées** (vérification de syntaxe) a
 - `DANN::save` et `DANN::load` : enregistrer un réseau entraîné, et le relire dans un autre programme. `load` règle aussi
   les fonctions d'activation, qui sont communes à tous les réseaux du programme.
 - `examples/Makefile` compile tous les exemples.
+- `kwParser` affiche un avertissement avec le mot-clé quand une valeur est illisible. La lecture est la même qu'avant :
+  elle s'arrête là, et la suite est ignorée.
+- `message.hpp` : `resetBold()` envoie le bon code (22) ; `HumanReadableSeconds` accepte une durée négative.
+- Statuts revus d'après les tests et l'usage : `Compliance`, `Properties`, `fastSort3`, `linreg`, `fileTool`, `Tempo`, `Rigidity`, `transformation`, `common`, `OBBtree`,
+  `kwParser`, `message` passent en `STABLE` ; 41 headers passent de `DRAFT` à `EXPERIMENTAL`, ainsi que `proximitySearch/linkCells2D.hpp`.

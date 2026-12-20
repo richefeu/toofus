@@ -22,7 +22,7 @@ __GET__(is, variable)                          // reads a single variable
 __DO__(is) { ... }                             // any code. The variables are captured by reference
 \end{api}
 
-Everything that follows a word starting with \texttt{\#}, \texttt{!} or \texttt{/} is ignored, up to the end of the line. After an unknown keyword, the parser goes on with the next word.
+Everything that follows a word starting with \texttt{\#}, \texttt{!} or \texttt{/} is ignored, up to the end of the line. After an unknown keyword, the parser goes on with the next word. If a value can not be read (a word instead of a number), the reading stops there and the rest is ignored; a message gives the keyword, unless \texttt{Warn} is \texttt{false}.
 
 \beware{A path such as \texttt{/home/...} is not taken for a comment when it is read by the function of a keyword; only the places where a keyword is expected are concerned.}
 

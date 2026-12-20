@@ -1,4 +1,4 @@
-// STATUS: [ ] STABLE  [ ] EXPERIMENTAL  [x] DRAFT
+// STATUS: [x] STABLE  [ ] EXPERIMENTAL  [ ] DRAFT
 
 // Copyright (C) <vincent.richefeu@3sr-grenoble.fr>
 //
@@ -95,7 +95,7 @@ public:
   }
 
   static std::string resetBold() {
-    return std::string("\033[21m");
+    return std::string("\033[22m"); // the same as resetDim (21 is a double underline for many terminals)
   }
   static std::string resetDim() {
     return std::string("\033[22m");
@@ -254,6 +254,7 @@ public:
 
   /// Converts a time in seconds into a human readable string, e.g. 1h 30m 45s.
   static std::string HumanReadableSeconds(double ts) {
+    if (ts < 0.0) return "-" + HumanReadableSeconds(-ts);
     std::stringstream ss;
     double ts_hour = floor(ts / 3600.0);
     double ts_min  = floor((ts - ts_hour * 3600.0) / 60.0);

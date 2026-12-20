@@ -1,4 +1,4 @@
-// STATUS: [ ] STABLE  [ ] EXPERIMENTAL  [x] DRAFT
+// STATUS: [ ] STABLE  [x] EXPERIMENTAL  [ ] DRAFT
 
 /*
  * exprParser  —  single-header mathematical expression parser/compiler

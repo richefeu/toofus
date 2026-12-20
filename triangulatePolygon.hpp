@@ -1,4 +1,4 @@
-// STATUS: [ ] STABLE  [ ] EXPERIMENTAL  [x] DRAFT
+// STATUS: [ ] STABLE  [x] EXPERIMENTAL  [ ] DRAFT
 
 // COTD Entry submitted by John W. Ratcliff [jratcliff@verant.com]
 

@@ -1,7 +1,4 @@
-// STATUS:
-//   stable — interface figée
-//   experimental — peut changer
-// * draft — usage interne uniquement
+// STATUS: [ ] STABLE  [x] EXPERIMENTAL  [ ] DRAFT
 
 #pragma once
 

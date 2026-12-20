@@ -1,4 +1,4 @@
-// STATUS: [ ] STABLE  [x] EXPERIMENTAL  [ ] DRAFT
+// STATUS: [x] STABLE  [ ] EXPERIMENTAL  [ ] DRAFT
 
 // Copyright (C) <vincent.richefeu@3sr-grenoble.fr>
 //

@@ -1,4 +1,4 @@
-// STATUS: [ ] STABLE  [ ] EXPERIMENTAL  [x] DRAFT
+// STATUS: [x] STABLE  [ ] EXPERIMENTAL  [ ] DRAFT
 
 // Copyright (C) <vincent.richefeu@3sr-grenoble.fr>
 //
@@ -82,9 +82,11 @@ public:
    * the corresponding function is called with the stream as argument.
    * If the token is a comment (starts with '/', '#', '!'), the rest of the
    * line is ignored.
-   * If the token is the break string (see setBreakStr), the parsing is stopped.
-   * If the token is none of the above, a warning is printed on cerr if the
+   * If the token is the break string (see breakStr), the parsing is stopped.
+   * If the token is none of the above, a warning is printed on cout if the
    * warning flag is set.
+   * If a value cannot be read (a word instead of a number), the parsing stops there, and a warning that gives the
+   * keyword is printed on cout if the warning flag is set (except when the end of the stream has been reached).
    */
   void parse(std::istream &is) {
     std::string token;
@@ -97,6 +99,11 @@ public:
         auto it = kwMap.find(token);
         if (it != kwMap.end()) {
           it->second(is); // execute the associated action
+          // At the end of the stream, it can be normal (an action that reads everything): no warning
+          if (warn && is.fail() && !is.eof()) {
+            std::cout << "@kwParser::parse, cannot read the value of '" << token << "', what follows is ignored"
+                      << std::endl;
+          }
         } else if (warn) {
           std::cout << "@kwParser::parse, unknown token: " << token << std::endl;
         }
