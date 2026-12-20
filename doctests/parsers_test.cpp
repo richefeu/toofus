@@ -63,6 +63,16 @@ TEST_CASE("kwParser2::copy") {
   CHECK(a == 3);
 }
 
+TEST_CASE("kwParser2::addKw replaces an existing keyword") {
+  int a = 0, b = 0;
+  v2::kwParser p(false);
+  p.addKw("key", v2::kwGet(a));
+  p.addKw("key", v2::kwGet(b));
+  p.parseString("key 5");
+  CHECK(a == 0);
+  CHECK(b == 5);
+}
+
 static bool eval(const char *expr, double &r) {
   v1::nanoExprParser<double> p;
   return p.parse(expr, r);
@@ -74,7 +84,8 @@ TEST_CASE("nanoExprParser (version 1)") {
     double value;
   } good[] = {{"2+3", 5},         {" 2 + 3 ", 5},  {"(2+3)*4", 20}, {"sqrt(2+2)", 2}, {"sqrt(4)+1", 3},
               {"pow(2,3)*2", 16}, {"2*3^2", 18},   {"1.5e2", 150},  {"-2+1", -1},     {"cos(pi)", -1},
-              {"10/4/5", 0.5},    {"2e-3*1e3", 2}, {".5*2", 1},     {"8-3-2", 3},     {"2*-3", -6}};
+              {"10/4/5", 0.5},    {"2e-3*1e3", 2}, {".5*2", 1},     {"8-3-2", 3},     {"2*-3", -6},
+              {"-2^2", -4},       {"(-2)^2", 4},   {"2^-1", 0.5},    {"2*-3^2", -18}};
   for (auto &t : good) {
     CAPTURE(t.expr);
     double r = 0.0;

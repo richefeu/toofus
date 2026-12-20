@@ -115,8 +115,13 @@ private:
     return result;
   }
 
-  // power = factor [ ^ power ]
+  // power = (+|-) power | factor [ ^ power ]
   T parse_power() {
+#ifndef TOOFUS_LEGACY_NUMERICS
+    // '^' has priority over the sign: -2^2 = -4 (it was 4 before, and still is with TOOFUS_LEGACY_NUMERICS)
+    if (match('+')) return parse_power();
+    if (match('-')) return -parse_power();
+#endif
     T base = parse_factor();
     if (!has_error && match('^')) return std::pow(base, parse_power());
     return base;

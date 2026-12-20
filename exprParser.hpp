@@ -93,8 +93,10 @@
  * OPERATORS  (highest to lowest precedence)
  * -----------------------------------------
  *   ( )               Grouping
- *   - +               Unary minus / plus
  *   ^                 Power  (right-associative: 2^3^2 = 2^(3^2) = 512)
+ *   - +               Unary minus / plus  (-2^2 = -(2^2) = -4, and 2^-1 = 0.5)
+ *                     With TOOFUS_LEGACY_NUMERICS, the sign has priority over ^
+ *                     (behavior until December 2026): -2^2 = 4
  *   * / %             Multiply / divide / modulo (fmod)
  *   + -               Add / subtract
  *   < > <= >= == !=   Comparison — return T(1) or T(0)
@@ -542,6 +544,11 @@ private:
   T parse_power() {
     DepthGuard guard(chain);
     if (chain > max_chain) return error("expression too deeply nested");
+#ifndef TOOFUS_LEGACY_NUMERICS
+    // '^' has priority over the sign: -2^2 = -4 (it was 4 before, and still is with TOOFUS_LEGACY_NUMERICS)
+    if (match('+')) return parse_power();
+    if (match('-')) return -parse_power();
+#endif
     T base = parse_factor();
     if (!has_error && match('^')) return std::pow(base, parse_power());
     return base;
@@ -745,6 +752,18 @@ private:
       return;
     }
     size_t from = emit_prog->size();
+#ifndef TOOFUS_LEGACY_NUMERICS
+    if (match('+')) {
+      emit_power();
+      return;
+    }
+    if (match('-')) {
+      emit_power();
+      emit_prog->push_back(Instr::OP(Op::NEG));
+      try_fold(from);
+      return;
+    }
+#endif
     emit_factor();
     if (!has_error && match('^')) {
       emit_power();

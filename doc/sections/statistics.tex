@@ -31,7 +31,7 @@ class histo {
 
 \texttt{pdfMaxPerBin} puts the same number of values in all the bins: they are narrow where there are many values, and wide in the tails. This is a good choice for distributions that cover several decades, such as contact forces.
 
-\beware{The vectors of values get sorted. \texttt{pdfNumBinsRange} counts the values smaller than \texttt{min} in the first bin.}
+\beware{The vectors of values get sorted. \texttt{pdfNumBinsRange} ignores the values that are not between \texttt{min} and \texttt{max}.}
 
 \texttt{pdfSpline} interpolates the cumulative distribution with a cubic spline that never decreases, and derives it. The result is smooth and never negative. \texttt{nbPoints} is the number of bars, and \texttt{nbKnots} the number of intervals of the spline: the fewer, the smoother (by default, the cubic root of the number of values).
 

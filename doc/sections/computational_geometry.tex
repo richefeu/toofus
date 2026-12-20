@@ -26,7 +26,7 @@ class geoTool {
 \end{api}
 
 \texttt{alpha} is between 0 and 1 if the plane cuts the segment $[A, B]$ itself.
-\beware{The terms out of the diagonal given by \code{inertiaDivMassTetrahedron} are $+\int xy$ (divided by the volume), whereas the usual inertia tensor has $-\int xy$.}
+The terms out of the diagonal given by \code{inertiaDivMassTetrahedron} are the usual products of inertia, $-\int xy$ (divided by the volume). They had the opposite sign before: see section~\ref{sec:legacy}.
 
 \example{geotool}
 

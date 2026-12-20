@@ -172,7 +172,6 @@ a few require a small build but remain very easy to integrate.
 | spdlog | <https://github.com/gabime/spdlog> | Fast logging (header-only mode available) | yes |
 | magic_enum | <https://github.com/Neargye/magic_enum> | Static reflection for enums | yes |
 | doctest | <https://github.com/doctest/doctest> | Single-header unit testing (already used in `doctests/`) | yes |
-| Catch2 | <https://github.com/catchorg/Catch2> | Unit testing framework | yes (v2) |
 | happly | <https://github.com/nmwsharp/happly> | Reading/writing PLY mesh files | yes |
 | tinyobjloader | <https://github.com/tinyobjloader/tinyobjloader> | Loading Wavefront OBJ meshes | yes |
 | FTXUI | <https://github.com/ArthurSonzogni/FTXUI> | Terminal user interfaces (functional style) | no (small build) |

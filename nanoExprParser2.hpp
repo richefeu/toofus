@@ -142,7 +142,10 @@ private:
   }
 
 #ifndef TOOFUS_LEGACY_NUMERICS
+  // '^' also has priority over the sign: -2^2 = -4 (4 with TOOFUS_LEGACY_NUMERICS)
   T parse_power() {
+    if (match('+')) return parse_power();
+    if (match('-')) return -parse_power();
     T base = parse_factor();
     if (!has_error && match('^')) return std::pow(base, parse_power());
     return base;
@@ -170,8 +173,11 @@ private:
       auto it = variables.find(name);
       if (it != variables.end()) { return *(it->second); }
 
-      // unknown variable -> return 0 (as required by tests)
-      return static_cast<T>(0);
+#ifdef TOOFUS_LEGACY_NUMERICS
+      return static_cast<T>(0); // an unknown variable was worth 0, without any error
+#else
+      return error(); // unknown variable
+#endif
     }
 
     return parse_number();

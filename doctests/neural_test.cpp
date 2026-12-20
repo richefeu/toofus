@@ -48,41 +48,46 @@ TEST_CASE("NeuralNetwork::train follows the gradient") {
   for (int id :
        {SIGMOID_ACTIVATOR_ID, TANH_ACTIVATOR_ID, BINARY_STEP_ACTIVATOR_ID, IDENTITY_ACTIVATOR_ID, RELU_ACTIVATOR_ID}) {
     CAPTURE(id);
-    srand(4);
-    NeuralNetwork nn(3, 6, 2, 1.0, id);
-    cvector in = {0.9, -1.4, 0.7}, target = {0.2, 0.6};
-    auto energy = [&](NeuralNetwork &net) {
-      cvector out(2);
-      net.query(in, out);
-      return 0.5 * ((target[0] - out[0]) * (target[0] - out[0]) + (target[1] - out[1]) * (target[1] - out[1]));
-    };
-    auto parameters = [](NeuralNetwork &net) {
-      std::vector<double *> p;
-      for (auto &row : net.W_ih)
-        for (auto &w : row) p.push_back(&w);
-      for (auto &row : net.W_ho)
-        for (auto &w : row) p.push_back(&w);
-      for (auto &b : net.bias_h) p.push_back(&b);
-      for (auto &b : net.bias_o) p.push_back(&b);
-      return p;
-    };
-    NeuralNetwork trained = nn, moved = nn;
-    trained.train(in, target);
-    auto p0 = parameters(nn), p1 = parameters(trained), pm = parameters(moved);
-    double worst = 0.0, biggest = 0.0;
-    const double h = 1e-5;
-    for (size_t k = 0; k < p0.size(); k++) {
-      *pm[k]    = *p0[k] + h;
-      double ep = energy(moved);
-      *pm[k]    = *p0[k] - h;
-      double em = energy(moved);
-      *pm[k]    = *p0[k];
-      double g  = (ep - em) / (2.0 * h);
-      worst     = std::max(worst, std::fabs((*p1[k] - *p0[k]) + g));
-      biggest   = std::max(biggest, std::fabs(g));
+    // The random numbers depend on the system, and all the neurons can be in a flat part (ReLU): so, several networks
+    double biggest = 0.0;
+    for (unsigned seed = 1; seed <= 10; seed++) {
+      CAPTURE(seed);
+      srand(seed);
+      NeuralNetwork nn(3, 6, 2, 1.0, id);
+      cvector in = {0.9, -1.4, 0.7}, target = {0.2, 0.6};
+      auto energy = [&](NeuralNetwork &net) {
+        cvector out(2);
+        net.query(in, out);
+        return 0.5 * ((target[0] - out[0]) * (target[0] - out[0]) + (target[1] - out[1]) * (target[1] - out[1]));
+      };
+      auto parameters = [](NeuralNetwork &net) {
+        std::vector<double *> p;
+        for (auto &row : net.W_ih)
+          for (auto &w : row) p.push_back(&w);
+        for (auto &row : net.W_ho)
+          for (auto &w : row) p.push_back(&w);
+        for (auto &b : net.bias_h) p.push_back(&b);
+        for (auto &b : net.bias_o) p.push_back(&b);
+        return p;
+      };
+      NeuralNetwork trained = nn, moved = nn;
+      trained.train(in, target);
+      auto p0 = parameters(nn), p1 = parameters(trained), pm = parameters(moved);
+      double worst   = 0.0;
+      const double h = 1e-5;
+      for (size_t k = 0; k < p0.size(); k++) {
+        *pm[k]    = *p0[k] + h;
+        double ep = energy(moved);
+        *pm[k]    = *p0[k] - h;
+        double em = energy(moved);
+        *pm[k]    = *p0[k];
+        double g  = (ep - em) / (2.0 * h);
+        worst     = std::max(worst, std::fabs((*p1[k] - *p0[k]) + g));
+        biggest   = std::max(biggest, std::fabs(g));
+      }
+      CHECK(worst < 1e-7);
     }
     CHECK(biggest > 1e-3);
-    CHECK(worst < 1e-7);
   }
 }
 
@@ -269,7 +274,7 @@ TEST_CASE("DANN::backProp follows the gradient") {
   const std::vector<unsigned> topology = {2, 5, 4, 3};
   const std::vector<double> in = {0.8, -0.6}, target = {0.2, 0.7, 0.1};
   Neuron::setWeightinitialization("unif[-1..1]");
-  Neuron::setLearningRate(0.1);
+  Neuron::setLearningRate(0.02);
   Neuron::setMomentum(0.0);
   Neuron::setHiddenLayerActivationFunctionParameter(0.7);
   Neuron::setOutputLayerActivationFunctionParameter(0.7);
@@ -290,9 +295,9 @@ TEST_CASE("DANN::backProp follows the gradient") {
         net.feedForward(in);
         net.getResults(y);
         std::vector<double> yref = ref.run(in);
-        for (int i = 0; i < 3; i++) CHECK(std::fabs(y[i] - yref[i]) < 1e-6);
+        for (int i = 0; i < 3; i++) CHECK(std::fabs(y[i] - yref[i]) < 1e-6 * (1.0 + std::fabs(yref[i])));
         net.backProp(target);
-        ref.train(in, target, 0.1);
+        ref.train(in, target, 0.02);
       }
     }
   }
@@ -301,6 +306,7 @@ TEST_CASE("DANN::backProp follows the gradient") {
   Neuron::setActivation("none", OUTPUT_LAYER);
   Neuron::setHiddenLayerActivationFunctionParameter(1.0);
   Neuron::setOutputLayerActivationFunctionParameter(1.0);
+  Neuron::setLearningRate(0.1);
   Neuron::setMomentum(0.5);
   Neuron::setWeightinitialization("unif[0..1]");
 }

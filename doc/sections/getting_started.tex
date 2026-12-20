@@ -125,7 +125,10 @@ The macro \texttt{TOOFUS\_LEGACY\_NUMERICS} brings the former computations back.
 \code{quat::ddot} & wrong sign of the term in $\omega^2$ in the scalar part\\
 \code{mat9::sym_eigen} & relative errors up to about $10^{-2}$; matrices with very small terms were not diagonalized\\
 \code{mat4::sym_eigen} & thresholds that depend on the scale of the matrix\\
-\hpp{nanoExprParser2.hpp} & \verb|^| had the same priority as \texttt{*}\\
+\hpp{nanoExprParser2.hpp} & \verb|^| had the same priority as \texttt{*}, and an unknown variable was worth 0\\
+\hpp{exprParser.hpp} and the two \texttt{nanoExprParser} & \verb|-2^2| was worth 4\\
+\code{inertiaDivMassTetrahedron} & the products of inertia had the opposite sign\\
+\code{histo::pdfNumBinsRange} & the values smaller than \texttt{min} were counted in the first bin\\
 \hpp{ElementSelector.hpp} & the origin of the \texttt{GRID} was not accounted for\\
 \bottomrule
 \end{tabular}

@@ -135,7 +135,9 @@ public:
     return (fabs(V) / 6.0);
   }
 
-  /// Compute the matrix I/m of a tetrahedron.
+  /// Compute the inertia matrix divided by the mass, I/m, of a tetrahedron.
+  /// The terms out of the diagonal are the usual ones: -\int xy dV / V. They had the opposite sign until December 2026
+  /// (define TOOFUS_LEGACY_NUMERICS before the include to get the old values back).
   /// Parameters are the vertex-positions minus the point where the matrix is computed
   static mat9r inertiaDivMassTetrahedron(const vec3r &v1, const vec3r &v2, const vec3r &v3, const vec3r &v4) {
     double Ixx =
@@ -159,7 +161,11 @@ public:
     double Iyz = 0.05 * (2.0 * v1.y * v1.z + v2.y * v1.z + v3.y * v1.z + v4.y * v1.z + v1.y * v2.z + 2.0 * v2.y * v2.z +
                          v3.y * v2.z + v4.y * v2.z + v1.y * v3.z + v2.y * v3.z + 2.0 * v3.y * v3.z + v4.y * v3.z +
                          v1.y * v4.z + v2.y * v4.z + v3.y * v4.z + 2.0 * v4.y * v4.z);
+#ifdef TOOFUS_LEGACY_NUMERICS
     return mat9r(Ixx, Ixy, Ixz, Ixy, Iyy, Iyz, Ixz, Iyz, Izz);
+#else
+    return mat9r(Ixx, -Ixy, -Ixz, -Ixy, Iyy, -Iyz, -Ixz, -Iyz, Izz);
+#endif
   }
 
 }; // end class geoTool

@@ -51,6 +51,10 @@ Elle n'est pas faite pour un nouveau projet.
 | `mat9::sym_eigen` | erreur relative jusqu'à ~1e-2, et matrices de très petites valeurs (~1e-16) non diagonalisées | erreur relative ~1e-15, à toute échelle |
 | `mat4::sym_eigen` | ancien critère, dépendant de l'échelle | précis à toute échelle |
 | `nanoExprParser2` (`^`) | même priorité que `*` : `2*3^2 = 36`, `2^3^2 = 64` | `2*3^2 = 18`, `2^3^2 = 512` |
+| `nanoExprParser2`, variable inconnue | vaut 0, sans erreur | `parse` renvoie `false`, `getValue` donne NaN |
+| `exprParser`, `nanoExprParser`, `nanoExprParser2` | `-2^2 = 4` | `-2^2 = -4`, comme Python et Fortran |
+| `geoTool::inertiaDivMassTetrahedron` | produits d'inertie `+∫xy` | `-∫xy`, la convention habituelle |
+| `histo::pdfNumBinsRange` | valeurs inférieures à `min` comptées dans la première classe | ignorées |
 | `ElementSelector`, mode `GRID` | origine `GRID_X0`, `GRID_Y0` oubliée dans la position des lignes | lignes en `X0 + i*LX` et `Y0 + j*LY` |
 
 Tout le reste (bugs mémoire, boucles infinies, voisins oubliés, § 1…) est corrigé **avec ou sans** la macro.
@@ -167,22 +171,7 @@ Les applications ont seulement été **compilées** (vérification de syntaxe) a
 
 ## 4. Points à trancher plus tard
 
-Rien n'a été changé pour ces points : il faut choisir le comportement voulu.
-
-### Peuvent changer des résultats
-- [ ] **Produits d'inertie** : `geoTool::inertiaDivMassTetrahedron` renvoie `+∫xy` hors diagonale. Le tenseur
-      d'inertie habituel a `-∫xy`. Convention voulue ? (un test existant fixe le signe actuel)
-- [ ] **`-2^2` vaut 4** dans tous les analyseurs d'expressions (−4 en Python ou Fortran).
-- [ ] **`nanoExprParser2`, variable inconnue** : renvoie 0 et `true` (un test existant le fixe). En faire une erreur ?
-- [ ] **`histo::pdfNumBinsRange`** compte les valeurs inférieures à `min` dans la première classe.
-
-### Effets de bord et interface
-- [ ] **`kwParser2::addKw`** ne remplace pas un mot-clé déjà défini.
-
-### À finir ou à supprimer
-- [ ] `DeepNeuralNetwork.hpp` avant C++17 : utilisable dans un seul `.cpp`.
-- [ ] `catch_unit_tests/` : `catch.hpp` ne compile pas sur Mac ARM (instruction x86). Le mettre à jour, ou abandonner
-      ces tests au profit de `doctests/` ?
+- [ ] `DeepNeuralNetwork.hpp` et `delaunay2D.hpp` avant C++17 : utilisables dans un seul `.cpp`.
 
 ## 5. Fonctions achevées ensuite
 
@@ -214,3 +203,8 @@ Rien n'a été changé pour ces points : il faut choisir le comportement voulu.
 - `delaunay2D.hpp` compile seul, et peut être inclus dans plusieurs `.cpp` (C++17).
 - `profiler.hpp` : la partie MPI fonctionne (min, moyenne et max sur les processus). La durée de `root` n'était pas
   initialisée.
+- Les choix de comportement en attente sont faits : voir le tableau du § 2 (la macro redonne les anciens calculs).
+- `kwParser2::addKw` remplace un mot-clé déjà défini.
+- `catch_unit_tests/` est supprimé : ses tests étaient déjà dans `doctests/` (les deux qui manquaient, sur `AABB`, ont été
+  ajoutés). `catch.hpp` reste disponible dans l'historique de git.
+- GitHub lance les tests à chaque push (`.github/workflows/tests.yml`).

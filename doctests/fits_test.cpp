@@ -110,3 +110,15 @@ TEST_CASE("histo::entropy and save") {
   H.clear();
   CHECK(H.data.empty());
 }
+
+TEST_CASE("histo::pdfNumBinsRange ignores the values out of the range") {
+  std::vector<double> v = {-50.0, -1.0, 0.0, 0.5, 1.5, 2.0, 3.0, 100.0};
+  histo H               = histo::pdfNumBinsRange(v, 2, 0.0, 2.0);
+  REQUIRE(H.data.size() == 2);
+  CHECK(H.data[0].ProbDensity == doctest::Approx(0.5)); // 0.0 and 0.5
+  CHECK(H.data[1].ProbDensity == doctest::Approx(0.5)); // 1.5 and 2.0
+  std::vector<double> out = {-3.0, -2.0, 8.0};
+  H                       = histo::pdfNumBinsRange(out, 2, 0.0, 2.0);
+  CHECK(H.data[0].ProbDensity == 0.0);
+  CHECK(H.data[1].ProbDensity == 0.0);
+}

@@ -18,7 +18,7 @@ the texts & \texttt{fmt}\\
 mathematics & \texttt{exprtk}, \texttt{glm}\\
 images & \texttt{CImg}, \texttt{stb}\\
 the terminal & \texttt{termcolor}, \texttt{indicators}, \texttt{tabulate}, \texttt{TextTable}, \texttt{CppConsoleTable}, \texttt{tuix}\\
-unit tests & \texttt{doctest}, \texttt{Catch2}\\
+unit tests & \texttt{doctest}\\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -187,10 +187,3 @@ Elements of text interfaces, in the namespace \texttt{tuix}: tables, boxes, list
 Unit tests, quick to compile. This is the library used for testing \texttt{toofus} (appendix~\ref{chap:tests}).
 
 \example{doctest}
-
-
-\extlib{Catch2}{2.5.0}{\directive{include "catch_unit_tests/catch.hpp"}}{Boost Software License 1.0}%
-  {\url{https://github.com/catchorg/Catch2/tree/v2.x}}
-
-It was used for the first tests of \texttt{toofus}, and its use is nearly the same as \texttt{doctest}: \code{TEST_CASE}, \code{SECTION} (instead of \code{SUBCASE}), \code{REQUIRE}, \code{CHECK}, \code{Approx}. One \texttt{.cpp} file must define \code{CATCH_CONFIG_MAIN} before the include.
-\beware{This old version does not compile on a Mac with an ARM processor. Prefer \texttt{doctest} for new tests.}

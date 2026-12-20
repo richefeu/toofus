@@ -47,11 +47,6 @@ These points are known, and have been left as they are because existing programs
 \endhead
 \bottomrule
 \endfoot
-\hpp{geoTool.hpp} & the products of inertia of a tetrahedron are $+\int xy$, not $-\int xy$\\
-\hpp{exprParser.hpp} and the two \texttt{nanoExprParser} & \code{-2^2} is worth 4\\
-\hpp{nanoExprParser2.hpp} & an unknown variable is worth 0, without any error\\
-\hpp{histo.hpp} & \texttt{pdfNumBinsRange} counts the values smaller than \texttt{min} in the first bin\\
-\hpp{kwParser2.hpp} & \texttt{addKw} does not replace an existing keyword\\
 \hpp{DeepNeuralNetwork.hpp} & before C++17, it can be included in only one \texttt{.cpp} file\\
 \end{longtable}
 \end{center}
@@ -66,7 +61,7 @@ cd doctests
 make            # compile
 make run        # run all the tests
 \end{shell}
-Each file \code{xxx_test.cpp} is about one header. Any new \texttt{.cpp} file in this folder is compiled automatically. The older tests, in \code{catch_unit_tests}, are kept but no longer extended.
+Each file \code{xxx_test.cpp} is about one header. Any new \texttt{.cpp} file in this folder is compiled automatically. The programs \code{legacy_app} and \code{mpi_app} are separate because they need their own macros. On GitHub, all the tests are run after each push (\code{.github/workflows/tests.yml}).
 
 \subsection*{Adding a header}
 \begin{enumerate}

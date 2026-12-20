@@ -5,6 +5,9 @@
 #include "doctest.h"
 
 #include "ElementSelector.hpp"
+#include "exprParser.hpp"
+#include "geoTool.hpp"
+#include "histo.hpp"
 #include "mat4.hpp"
 #include "mat9.hpp"
 #include "nanoExprParser2.hpp"
@@ -45,6 +48,29 @@ TEST_CASE("legacy nanoExprParser2 powers") {
   CHECK(r == 36.0);
   CHECK(p.parse("2^3^2", r));
   CHECK(r == 64.0);
+  CHECK(p.parse("-2^2", r));
+  CHECK(r == 4.0);
+  CHECK(p.parse("unknown + 1", r));
+  CHECK(r == 1.0);
+}
+
+TEST_CASE("legacy exprParser sign and powers") {
+  exprParser<double> p;
+  double r = 0.0;
+  CHECK(p.parse("-2^2", r));
+  CHECK(r == 4.0);
+  CHECK(p.compile("-2^2").eval() == 4.0);
+}
+
+TEST_CASE("legacy geoTool::inertiaDivMassTetrahedron") {
+  mat9r I = geoTool::inertiaDivMassTetrahedron(vec3r(0, 0, 0), vec3r(1, 0, 0), vec3r(0, 1, 0), vec3r(0, 0, 1));
+  CHECK(I.xy == doctest::Approx(0.05));
+}
+
+TEST_CASE("legacy histo::pdfNumBinsRange") {
+  std::vector<double> v = {-5.0, 0.5, 1.5};
+  histo H               = histo::pdfNumBinsRange(v, 2, 0.0, 2.0);
+  CHECK(H.data[0].ProbDensity == doctest::Approx(2.0 / 3.0));
 }
 
 TEST_CASE("legacy quat::ddot") {

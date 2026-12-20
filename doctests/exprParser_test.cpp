@@ -110,3 +110,25 @@ TEST_CASE("exprParser error handling") {
   CHECK_FALSE(p.parse("1/0", r));    // division by literal zero caught at parse time
   CHECK(p.errorMsg().size() > 0);
 }
+
+TEST_CASE("exprParser sign and powers") {
+  exprParser<double> p;
+  double x = 3.0, r = 0.0;
+  p.addVariable("x", &x);
+  struct {
+    const char *expr;
+    double value;
+  } cases[] = {{"-2^2", -4},    {"(-2)^2", 4}, {"-x^2", -9},    {"2^-1", 0.5},    {"2^-x", 0.125}, {"--2^2", 4},
+               {"1 - 2^2", -3}, {"-2*3", -6},  {"2*-3^2", -18}, {"-2^-2", -0.25}, {"+x^2", 9},     {"-x^2^0.5", -4.728804},
+               {"-x % 2", -1},  {"-sqrt(4)^2", -4}};
+  for (auto &c : cases) {
+    CAPTURE(c.expr);
+    CHECK(p.parse(c.expr, r));
+    CHECK(r == doctest::Approx(c.value));
+    auto prog = p.compile(c.expr);
+    REQUIRE(bool(prog));
+    CHECK(prog.eval() == doctest::Approx(c.value));
+  }
+  CHECK_FALSE(p.parse("-", r));
+  CHECK_FALSE(bool(p.compile("2^-")));
+}

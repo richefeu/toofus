@@ -32,7 +32,7 @@ Everything that follows a word starting with \texttt{\#}, \texttt{!} or \texttt{
 \tool{kwParser2.hpp}{same thing, without macros}
 
 It has the same functions. \texttt{\_\_GET\_\_} is replaced by the function \code{kwGet(variable)}, and \texttt{\_\_DO\_\_} by a lambda expression.
-\beware{The class has the same name, \texttt{kwParser}, as the one of \hpp{kwParser.hpp}: choose one of them. With this version, \texttt{addKw} does not replace a keyword that has already been defined.}
+\beware{The class has the same name, \texttt{kwParser}, as the one of \hpp{kwParser.hpp}: choose one of them.}
 
 \example{kwparser2}
 
@@ -68,7 +68,9 @@ template <typename T> class exprParser {
 
 \texttt{getValue} is convenient together with \hpp{kwParser.hpp}: the user can write \code{dt $1e-3 / 4$} in a configuration file.
 
-\beware{\code{-2^2} is worth 4 (and not $-4$ as in Python or Fortran): write \code{-(2^2)}. The variables are stored as pointers: they must outlive the parser and the compiled expressions.}
+As in Python or Fortran, the power has priority over the sign: \code{-2^2} is worth $-4$ (it was 4 before, see section~\ref{sec:legacy}).
+
+\beware{The variables are stored as pointers: they must outlive the parser and the compiled expressions.}
 
 \example{exprparser}
 
@@ -81,7 +83,7 @@ Only \texttt{parse}, \texttt{addVariable} and \texttt{addConstant}. It is kept f
 \tool{nanoExprParser2.hpp}{an intermediate version}
 
 \texttt{getValue} has been added to the previous version. The functions are \texttt{sqrt}, \texttt{sin}, \texttt{cos}, \texttt{tan}, \texttt{exp}, \texttt{log}, \texttt{log10} and \texttt{pow}.
-\beware{The two versions define the same class name, \texttt{nanoExprParser}. In this second version, an unknown variable is worth 0 \emph{without any error}. See also section~\ref{sec:legacy} about the priority of \texttt{\^{}}.}
+\beware{The two versions define the same class name, \texttt{nanoExprParser}. See also section~\ref{sec:legacy} about the priority of \texttt{\^{}} and the unknown variables.}
 
 
 \tool{config_json.hpp}{minimal JSON files}

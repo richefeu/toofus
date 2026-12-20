@@ -1,0 +1,38 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch: # so that it can also be started by hand, from the page "Actions"
+
+permissions:
+  contents: read
+
+jobs:
+  doctests:
+    name: ${{ matrix.os }}, ${{ matrix.cxx }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false # if one fails, the others go on
+      matrix:
+        include:
+          - { os: ubuntu-latest, cxx: g++ }
+          - { os: ubuntu-latest, cxx: clang++ }
+          - { os: macos-latest, cxx: clang++ }
+    defaults:
+      run:
+        working-directory: doctests
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compiler
+        run: ${{ matrix.cxx }} --version
+      - name: Build
+        run: make -k -j4 CXX=${{ matrix.cxx }}
+      - name: Tests
+        run: ./test_app
+      - name: Tests with TOOFUS_LEGACY_NUMERICS
+        run: ./obj/legacy_app
+      - name: Tests of the MPI part (with a false MPI)
+        run: ./obj/mpi_app

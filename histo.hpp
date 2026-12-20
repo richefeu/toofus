@@ -284,6 +284,7 @@ public:
     return H;
   }
 
+  /// The values that are not between min and max are ignored.
   static histo pdfNumBinsRange(std::vector<double> &value, size_t nbins, double min, double max) {
     histo H(nbins);
     if (value.empty()) return H;
@@ -295,6 +296,9 @@ public:
     size_t amount;
     double threshold;
     size_t count = 0;
+#ifndef TOOFUS_LEGACY_NUMERICS // they were counted in the first bin
+    while (count < value.size() && value[count] < min) ++count;
+#endif
     for (size_t b = 0; b < nbins; b++) {
       binAbscise = H.min + ((double)b + 0.5) * binWidth;
       amount     = 0;

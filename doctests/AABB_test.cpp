@@ -75,3 +75,11 @@ TEST_CASE("Testing AABB class") {
         CHECK(merged.max == vec3r(2.0, 2.0, 2.0));
     }
 }
+
+TEST_CASE("AABB::enlarge and intersect") {
+  AABB aabb1(vec3r(1.0, 1.0, 1.0), vec3r(2.0, 2.0, 2.0));
+  AABB aabb2(vec3r(3.0, 3.0, 3.0), vec3r(4.0, 4.0, 4.0));
+  CHECK_FALSE(aabb1.intersect(aabb2));
+  aabb1.enlarge(1.1);
+  CHECK(aabb1.intersect(aabb2));
+}

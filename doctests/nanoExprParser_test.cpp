@@ -1,6 +1,8 @@
 #include "doctest.h"
 #include "nanoExprParser2.hpp"
 
+#include <sstream>
+
 TEST_CASE("nanoExprParser") {
 
 /* ---------------- BASIC OPERATIONS ---------------- */
@@ -197,8 +199,11 @@ SUBCASE("Invalid expression") {
 SUBCASE("Unknown variable") {
     nanoExprParser<double> parser;
     double result;
-    CHECK(parser.parse("unknown", result));
-    CHECK(result == doctest::Approx(0));
+    CHECK_FALSE(parser.parse("unknown", result));
+    CHECK_FALSE(parser.parse("2 + unknown * 3", result));
+    std::istringstream is("$unknown + 1$");
+    parser.getValue(is, result);
+    CHECK(std::isnan(result));
 }
 
 SUBCASE("Unknown function") {
@@ -234,4 +239,20 @@ TEST_CASE("nanoExprParser::priority of the powers, many constants") {
   for (int i = 0; i < 50; i++) parser.addConstant("c" + std::to_string(i), i);
   CHECK(parser.parse("c1 + c49 + 0*pi", result));
   CHECK(result == 50.0);
+}
+
+TEST_CASE("nanoExprParser::sign and powers") {
+  nanoExprParser<double> parser;
+  double x = 3.0, r = 0.0;
+  parser.addVariable("x", &x);
+  struct {
+    const char *expr;
+    double value;
+  } cases[] = {{"-2^2", -4},    {"(-2)^2", 4}, {"-x^2", -9},    {"2^-1", 0.5},    {"2^-x", 0.125}, {"--2^2", 4},
+               {"1 - 2^2", -3}, {"-2*3", -6},  {"2*-3^2", -18}, {"-2^-2", -0.25}, {"+2^2", 4},     {"- x ^ 2 + 1", -8}};
+  for (auto &c : cases) {
+    CAPTURE(c.expr);
+    CHECK(parser.parse(c.expr, r));
+    CHECK(r == doctest::Approx(c.value));
+  }
 }

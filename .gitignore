@@ -22,7 +22,6 @@ simple_gui_app
 
 # Executables (subdirectories)
 seeSpheres/seeSpheres
-catch_unit_tests/tests
 doctests/test_app
 doctests/obj/
 examples/fmtLog

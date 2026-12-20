@@ -71,9 +71,11 @@ public:
   // avec un littéral ou un std::string. La clé est stockée en std::string dans
   // la map (std::map n'accepte pas string_view comme clé hétérogène sans
   // comparateur dédié, qu'on évite ici pour rester simple).
+  //
+  // Si le mot-clé existe déjà, son action est remplacée.
   // -------------------------------------------------------------------------
   void addKw(std::string_view kw, Action func) {
-    kwMap_.emplace(std::string(kw), std::move(func));
+    kwMap_.insert_or_assign(std::string(kw), std::move(func));
   }
 
   // -------------------------------------------------------------------------
