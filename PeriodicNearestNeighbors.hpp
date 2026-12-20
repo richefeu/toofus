@@ -41,15 +41,31 @@ public:
     buildGrid();
   }
 
+  /// Gives, for each point i, the points j > i that are at a distance smaller than or equal to dmax.
+  /// It is faster when dmax <= 1 / gridSize, because only the 27 surrounding cells are visited.
+  ///
   std::vector<std::vector<size_t>> getNeighbors(double dmax) {
     const size_t numPoints = points.size();
     std::vector<std::vector<size_t>> neighbors(numPoints);
+
+    // With a larger distance, some cells that are further have to be visited
+    int reach = 1;
+    if (dmax * gridSizeDouble > 1.0) {
+      // gridSize / 2 is enough to see all the cells, because of the periodicity
+      reach = std::max(1, (int)std::min(ceil(dmax * gridSizeDouble), (double)(gridSizeInt / 2)));
+    }
+    std::vector<std::vector<size_t>> furtherCellIndices;
+    if (reach > 1) furtherCellIndices.resize(numCells);
 
     for (size_t i = 0; i < numPoints; ++i) {
       const IdPoint &point = points[i];
       size_t cellIndex     = calculateCellIndex(point);
 
-      const std::vector<size_t> &neighborIndices = neighborCellIndices[cellIndex];
+      if (reach > 1 && furtherCellIndices[cellIndex].empty()) {
+        furtherCellIndices[cellIndex] = calculateNeighborCellIndices(cellIndex, reach);
+      }
+      const std::vector<size_t> &neighborIndices =
+          (reach > 1) ? furtherCellIndices[cellIndex] : neighborCellIndices[cellIndex];
       for (size_t neighborCellIndex : neighborIndices) {
         for (size_t neighborIndex : grid[neighborCellIndex]) {
           if (neighborIndex <= i) continue;
@@ -103,6 +119,10 @@ private:
     return (i < gridSize) ? i : gridSize - 1;
   }
 
+  int periodicIndex(int i) const {
+    return ((i % gridSizeInt) + gridSizeInt) % gridSizeInt;
+  }
+
   size_t calculateCellIndex(const IdPoint &point) const {
     size_t ix = calculateIndex(point.x);
     size_t iy = calculateIndex(point.y);
@@ -111,7 +131,7 @@ private:
     return iz * gridSizeSquared + iy * gridSize + ix;
   }
 
-  std::vector<size_t> calculateNeighborCellIndices(size_t cellIndex) const {
+  std::vector<size_t> calculateNeighborCellIndices(size_t cellIndex, int reach = 1) const {
     const size_t z = cellIndex / gridSizeSquared;
     const size_t y = (cellIndex % gridSizeSquared) / gridSize;
     const size_t x = cellIndex % gridSize;
@@ -119,30 +139,13 @@ private:
     std::vector<size_t> neighborIndices;
     // neighborIndices.reserve(27);
 
-    for (int dz = -1; dz <= 1; ++dz) {
-      for (int dy = -1; dy <= 1; ++dy) {
-        for (int dx = -1; dx <= 1; ++dx) {
+    for (int dz = -reach; dz <= reach; ++dz) {
+      for (int dy = -reach; dy <= reach; ++dy) {
+        for (int dx = -reach; dx <= reach; ++dx) {
 
-          int nx = (int)x + dx;
-          if (nx < 0) {
-            nx = gridSizeInt - 1;
-          } else if (nx >= gridSizeInt) {
-            nx = 0;
-          }
-
-          int ny = (int)y + dy;
-          if (ny < 0) {
-            ny = gridSizeInt - 1;
-          } else if (ny >= gridSizeInt) {
-            ny = 0;
-          }
-
-          int nz = (int)z + dz;
-          if (nz < 0) {
-            nz = gridSizeInt - 1;
-          } else if (nz >= gridSizeInt) {
-            nz = 0;
-          }
+          const int nx = periodicIndex((int)x + dx);
+          const int ny = periodicIndex((int)y + dy);
+          const int nz = periodicIndex((int)z + dz);
 
           size_t neighborIndex =
               static_cast<size_t>(nz) * gridSizeSquared + static_cast<size_t>(ny) * gridSize + static_cast<size_t>(nx);
@@ -151,7 +154,7 @@ private:
       }
     }
 
-    // each cell has to be visited only once (when gridSize < 3)
+    // each cell has to be visited only once (when gridSize < 2 * reach + 1)
     std::sort(neighborIndices.begin(), neighborIndices.end());
     neighborIndices.erase(std::unique(neighborIndices.begin(), neighborIndices.end()), neighborIndices.end());
 

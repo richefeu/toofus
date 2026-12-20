@@ -443,7 +443,7 @@ std::vector<std::vector<size_t>> getNeighbors();    // all the points of the sur
 \end{api}
 
 The result gives for each point $i$ the positions $j$, in \texttt{points}, of its neighbors, \emph{with $j > i$ only}: each pair appears once.
-\beware{\texttt{dmax} must not be larger than \code{1/gridSize}, otherwise neighbors are missed, without any warning.}
+The search is the fastest when \texttt{dmax} is a bit smaller than \code{1/gridSize}: only the 27 surrounding cells are visited. With a larger \texttt{dmax}, the cells that are further are also visited.
 
 \example{periodicnn}
 

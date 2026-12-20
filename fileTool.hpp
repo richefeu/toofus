@@ -85,9 +85,11 @@ public:
    * @return The file extension as a string, or an empty string if no extension is found.
    */
   static std::string GetFileExt(const std::string &FileName) {
-    std::string::size_type s = FileName.find_last_of('.');
-    if (s != std::string::npos) return FileName.substr(s + 1);
-    return std::string("");
+    std::string::size_type s   = FileName.find_last_of('.');
+    std::string::size_type sep = FileName.find_last_of(separator());
+    if (s == std::string::npos) return std::string("");
+    if (sep != std::string::npos && s < sep) return std::string(""); // the dot is in the name of a folder
+    return FileName.substr(s + 1);
   }
 
   /**

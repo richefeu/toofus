@@ -45,6 +45,7 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <random>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -132,6 +133,11 @@ private:
   std::vector<unsigned int> table;
   float min, max;
   int tableID;
+  std::minstd_rand generator; // its own generator, so that rand() of the application is not modified
+
+  double random01() {
+    return (double)(generator() - generator.min()) / (double)(generator.max() - generator.min());
+  }
   float alpha, beta, alphapow;
 
   /**
@@ -456,7 +462,7 @@ public:
     if (!table.empty()) { table.clear(); }
     table.resize(size);
 
-    srand(seed); // so that random color order are actually not random
+    generator.seed((unsigned int)seed); // so that random color order are actually not random
     for (int i = 0; i < size; i++) {
 
       if (size > 1) {
@@ -684,19 +690,16 @@ public:
         int prev_r = r;
         int prev_g = g;
         int prev_b = b;
-        r          = (int)(rand() / (double)RAND_MAX * 255.0);
-        g          = (int)(rand() / (double)RAND_MAX * 255.0);
-        b          = (int)(rand() / (double)RAND_MAX * 255.0);
-        float dr   = static_cast<float>(r - prev_r);
-        float dg   = static_cast<float>(r - prev_g);
-        float db   = static_cast<float>(r - prev_b);
-        while (sqrt(dr * dr + dg * dg + db * db) < distmax) {
-          r  = (int)(rand() / (double)RAND_MAX * 255.0);
-          g  = (int)(rand() / (double)RAND_MAX * 255.0);
-          b  = (int)(rand() / (double)RAND_MAX * 255.0);
-          dr = static_cast<float>(r - prev_r);
-          dg = static_cast<float>(r - prev_g);
-          db = static_cast<float>(r - prev_b);
+        // Two successive colors have to be different enough (the number of trials is limited, in case distmax is too
+        // big)
+        for (int trial = 0; trial < 1000; ++trial) {
+          r        = (int)(random01() * 255.0);
+          g        = (int)(random01() * 255.0);
+          b        = (int)(random01() * 255.0);
+          float dr = static_cast<float>(r - prev_r);
+          float dg = static_cast<float>(g - prev_g);
+          float db = static_cast<float>(b - prev_b);
+          if (sqrt(dr * dr + dg * dg + db * db) >= distmax) break;
         }
       } break;
       case 21: // Cyclic colors
@@ -1045,7 +1048,7 @@ public:
         PACK_COLOR(94, 129, 148, 255), PACK_COLOR(226, 221, 147, 255), PACK_COLOR(221, 175, 185, 255),
         PACK_COLOR(208, 143, 72, 255), PACK_COLOR(118, 169, 155, 255),
     };
-    unsigned int i = (unsigned int)floor(rand() / (double)RAND_MAX * 8);
+    unsigned int i = (unsigned int)floor(random01() * 8);
     if (i >= 8) { i = 7; }
     col->r = UNPACK_RED(tb[i]);
     col->g = UNPACK_GREEN(tb[i]);

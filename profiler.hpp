@@ -21,10 +21,17 @@
 #include <chrono>
 #include <fstream>
 #include <iostream>
+#include <string>
 #include <vector>
 
 #ifdef _OPENMP
 #include <omp.h>
+#endif
+
+// With -D__MPI, the min, mean and max durations are those of the MPI processes. Only the process 0 prints and writes.
+// All the processes must have the same timers, and must print them before MPI_Finalize.
+#ifdef __MPI
+#include <mpi.h>
 #endif
 
 // variables
@@ -45,7 +52,7 @@ public:
    *
    * @return none
    */
-  Profiler() : m_daughter() { // only used for root
+  Profiler() : m_daughter(), m_duration(0) { // only used for root
     m_name      = "root";
     m_iteration = 1;
     m_level     = 0;
@@ -113,10 +120,9 @@ public:
    */
   void printBanner(size_t shift) {
     if (m_name == "root") {
+      if (processRank() != 0) return;
 #ifdef __MPI
-      size_t rank = MPI_Comm_rank(&rank, MPI_COMM_WORLD);
-      if (rank == 0) {
-        std::cout << " MPI feature activated, rank 0:\n";
+      std::cout << " MPI feature activated, rank 0:\n";
 #else
       std::cout << " MPI feature is disable for timers, if you use MPI please add -D__MPI\n";
 #endif
@@ -137,9 +143,6 @@ public:
         std::cout << " │";
         printReplicate(2, shift - 1, "─");
         std::cout << "│\n";
-#ifdef __MPI
-      }
-#endif
     }
   }
 
@@ -155,18 +158,12 @@ public:
    */
   void printEnding(size_t shift) {
     if (m_name == "root") {
-#ifdef __MPI
-      size_t rank = MPI_Comm_rank(&rank, MPI_COMM_WORLD);
-      if (rank == 0) {
-#endif
-        shift += nColumns * (cWidth + 2);
-        std::string end_name = " └";
-        std::cout << end_name;
-        printReplicate(end_name.size(), shift - 1, "─");
-        std::cout << "┘\n";
-#ifdef __MPI
-      }
-#endif
+      if (processRank() != 0) return;
+      shift += nColumns * (cWidth + 2);
+      std::string end_name = " └";
+      std::cout << end_name;
+      printReplicate(end_name.size(), shift - 1, "─");
+      std::cout << "┘\n";
     }
   }
 
@@ -184,18 +181,15 @@ public:
    * @return none
    */
   void print(size_t shift) {
-#ifdef __MPI
-    size_t rank = MPI_Comm_rank(&rank, MPI_COMM_WORLD);
-    if (rank == 0) {
-#endif
-      size_t realShift = shift;
-      std::cout << " │ ";
-      size_t currentShift = 3;
-      for (int i = 0; i < int(m_level) - 1; i++) {
-        int spaceSize = 3;
-        for (int j = 0; j < spaceSize; j++) std::cout << " ";
-        currentShift += spaceSize;
-      }
+    if (processRank() != 0) return;
+    size_t realShift = shift;
+    std::cout << " │ ";
+    size_t currentShift = 3;
+    for (int i = 0; i < int(m_level) - 1; i++) {
+      int spaceSize = 3;
+      for (int j = 0; j < spaceSize; j++) std::cout << " ";
+      currentShift += spaceSize;
+    }
       if (m_level > 0) {
         std::cout << "└──";
         currentShift += 3;
@@ -206,30 +200,10 @@ public:
       std::string cValue[nColumns];
 
       cValue[0] = std::to_string(m_iteration);
-#ifdef __MPI
-    }
-    double local_min  = std::to_string(m_duration.count());
-    double local_mean = std::to_string(m_duration.count());
-    double local_max  = std::to_string(m_duration.count());
-    double global_min, global_max, global_mean;
-
-    MPI_Reduce(&global_min, &local_min, 1, MPI_DOUBLE, MPI_MIN, 0, MPI_COMM_WORLD);
-    MPI_Reduce(&global_mean, &local_mean, 1, MPI_DOUBLE, MPI_MEAN, 0, MPI_COMM_WORLD);
-    MPI_Reduce(&global_max, &local_max, 1, MPI_DOUBLE, MPI_MAX, 0, MPI_COMM_WORLD);
-
-    if (rank == 0) {
-
-      cValue[1] = std::to_string(global_min);
-      cValue[2] = std::to_string(global_mean);
-      cValue[3] = std::to_string(global_max);
-#else
-    cValue[1] = std::to_string(m_duration.count());
-    cValue[2] = std::to_string(m_duration.count());
-    cValue[3] = std::to_string(m_duration.count());
-#endif
-#ifdef __MPI
-      size_t rank = MPI_Comm_rank(&rank, MPI_COMM_WORLD);
-#endif
+      // Without MPI, the 3 values are the same
+      cValue[1] = std::to_string(m_reduced ? m_min : m_duration.count());
+      cValue[2] = std::to_string(m_reduced ? m_mean : m_duration.count());
+      cValue[3] = std::to_string(m_reduced ? m_max : m_duration.count());
       for (size_t i = 0; i < nColumns; i++) {
         std::cout << "│";
         size_t size = cValue[i].size();
@@ -237,9 +211,35 @@ public:
         std::cout << cValue[i] << " ";
       }
       std::cout << "│\n";
+  }
+
+  /// Rank of the MPI process (0 without MPI)
+  static int processRank() {
+    int rank = 0;
 #ifdef __MPI
-    }
+    MPI_Comm_rank(MPI_COMM_WORLD, &rank);
 #endif
+    return rank;
+  }
+
+  /// Compute the min, mean and max durations over the MPI processes (nothing is done without MPI).
+  /// It has to be called by all the processes, for the same timer.
+  void reduce() {
+#ifdef __MPI
+    int nbProcesses = 1;
+    MPI_Comm_size(MPI_COMM_WORLD, &nbProcesses);
+    double local = m_duration.count(), sum = 0.0;
+    MPI_Allreduce(&local, &m_min, 1, MPI_DOUBLE, MPI_MIN, MPI_COMM_WORLD);
+    MPI_Allreduce(&local, &sum, 1, MPI_DOUBLE, MPI_SUM, MPI_COMM_WORLD);
+    MPI_Allreduce(&local, &m_max, 1, MPI_DOUBLE, MPI_MAX, MPI_COMM_WORLD);
+    m_mean    = sum / nbProcesses;
+    m_reduced = true;
+#endif
+  }
+
+  /// The duration used to sort the timers. It is the same for all the MPI processes, once reduced
+  double sortingDuration() const {
+    return m_reduced ? m_mean : m_duration.count();
   }
 
   std::string m_name;
@@ -248,6 +248,8 @@ public:
   std::vector<Profiler *> m_daughter;
   Profiler *m_mother;
   std::chrono::duration<double> m_duration;
+  double m_min{0.0}, m_mean{0.0}, m_max{0.0}; // over the MPI processes, if m_reduced
+  bool m_reduced{false};
 };
 
 enum enumTimer { CURRENT, ROOT };
@@ -386,7 +388,7 @@ public:
     auto myPrint = [](Profiler *a_ptr, size_t a_shift) { a_ptr->print(a_shift); };
 
     auto sortComp = [](Profiler *a_ptr, Profiler *b_ptr) {
-      return a_ptr->m_duration.count() > b_ptr->m_duration.count();
+      return a_ptr->sortingDuration() > b_ptr->sortingDuration();
     };
 
     auto maxLength = [](Profiler *a_ptr, size_t &a_count, size_t &a_nbElem) {
@@ -398,6 +400,15 @@ public:
     size_t count(0), nbElem(0);
 
     recursiveCall(maxLength, root_timer, count, nbElem);
+#ifdef __MPI
+    // Before the sort, so that each reduction is done for the same timer in all the processes
+    if (sameTimersEverywhere(root_timer)) {
+      auto reduce = [](Profiler *a_ptr) { a_ptr->reduce(); };
+      recursiveCall(reduce, root_timer);
+    } else if (Profiler::processRank() == 0) {
+      std::cout << " The MPI processes don't have the same timers: only the durations of rank 0 are shown\n";
+    }
+#endif
     count += 6;
     root_timer->printBanner(count);
     recursiveSortedCall(myPrint, sortComp, root_timer, count);
@@ -413,6 +424,7 @@ public:
    * directory. The file is overwritten if it already exists.
    */
   void writeFile() {
+    if (Profiler::processRank() != 0) return;
     std::string name = buildName();
     std::ofstream myFile(name, std::ofstream::out);
     Profiler *root_timer = PROFILER::getTimer<ROOT>();
@@ -427,6 +439,23 @@ public:
 
     recursiveCall(myWrite, root_timer, myFile);
   }
+
+#ifdef __MPI
+private:
+  /// Otherwise, the processes would not do the same number of reductions, and would wait for each other forever
+  bool sameTimersEverywhere(Profiler *root_timer) {
+    unsigned long hash = 5381;
+    auto addToHash     = [](Profiler *a_ptr, unsigned long &a_hash) {
+      for (char c : a_ptr->m_name) a_hash = a_hash * 33 + (unsigned char)c;
+      a_hash = a_hash * 33 + a_ptr->m_level;
+    };
+    recursiveCall(addToHash, root_timer, hash);
+    unsigned long smallest = 0, biggest = 0;
+    MPI_Allreduce(&hash, &smallest, 1, MPI_UNSIGNED_LONG, MPI_MIN, MPI_COMM_WORLD);
+    MPI_Allreduce(&hash, &biggest, 1, MPI_UNSIGNED_LONG, MPI_MAX, MPI_COMM_WORLD);
+    return smallest == biggest;
+  }
+#endif
 };
 
 #ifdef ENABLE_PROFILING

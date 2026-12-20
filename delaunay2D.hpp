@@ -20,7 +20,17 @@
 
 // #include "nr3_things.hpp"
 #include "Mth.hpp"
+#include <algorithm>
 #include <cmath>
+#include <iostream>
+#include <vector>
+
+// With a standard older than c++17, this header has to be included in a single .cpp file
+#if __cplusplus >= 201703L
+#define DELAUNAY2D_INLINE_VAR inline
+#else
+#define DELAUNAY2D_INLINE_VAR
+#endif
 
 typedef unsigned long int ulint;
 // for windows which is a 32 bits OS
@@ -39,7 +49,7 @@ struct Point2D {
  * @param[in] q second point
  * @return the Euclidian distance between p and q
  */
-double dist(const Point2D &p, const Point2D &q) {
+inline double dist(const Point2D &p, const Point2D &q) {
   double dd = Mth::sqr(q.x - p.x) + Mth::sqr(q.y - p.y);
   return sqrt(dd);
 }
@@ -196,7 +206,7 @@ struct Circle {
   Circle(const Point2D &cen, double rad) : center(cen), radius(rad) {}
 };
 
-Circle circumcircle(Point2D a, Point2D b, Point2D c) {
+inline Circle circumcircle(Point2D a, Point2D b, Point2D c) {
   double a0, a1, c0, c1, det, asq, csq, ctr0, ctr1, rad2;
   a0  = a.x - b.x;
   a1  = a.y - b.y;
@@ -244,7 +254,7 @@ struct Triel {
   }
 };
 
-double incircle(Point2D d, Point2D a, Point2D b, Point2D c) {
+inline double incircle(Point2D d, Point2D a, Point2D b, Point2D c) {
   Circle cc   = circumcircle(a, b, c);
   double radd = Mth::sqr(d.x - cc.center.x) + Mth::sqr(d.y - cc.center.y);
   return (Mth::sqr(cc.radius) - radd);
@@ -276,11 +286,11 @@ struct Delaunay {
   static const double fuzz, bigscale;
 };
 
-const double Delaunay::fuzz     = 1.0e-6;
-const double Delaunay::bigscale = 1000.0;
-unsigned int Delaunay::jran     = 14921620;
+DELAUNAY2D_INLINE_VAR const double Delaunay::fuzz     = 1.0e-6;
+DELAUNAY2D_INLINE_VAR const double Delaunay::bigscale = 1000.0;
+DELAUNAY2D_INLINE_VAR unsigned int Delaunay::jran     = 14921620;
 
-Delaunay::Delaunay(std::vector<Point2D> &pvec, int options)
+inline Delaunay::Delaunay(std::vector<Point2D> &pvec, int options)
     : npts(pvec.size()), ntri(0), ntree(0), ntreemax(10 * npts + 1000), opt(options), pts(npts + 3), thelist(ntreemax) {
   int j;
   double xl, xh, yl, yh;
@@ -320,7 +330,7 @@ Delaunay::Delaunay(std::vector<Point2D> &pvec, int options)
   }
 }
 
-void Delaunay::insertapoint(int r) {
+inline void Delaunay::insertapoint(int r) {
   int i, j, k, l, s, tno, ntask, d0, d1, d2;
   ulint key;
   int tasks[50], taski[50], taskj[50];
@@ -374,7 +384,7 @@ void Delaunay::insertapoint(int r) {
   }
 }
 
-int Delaunay::whichcontainspt(const Point2D &p, int strict) {
+inline int Delaunay::whichcontainspt(const Point2D &p, int strict) {
   int i, j, k = 0;
   while (thelist[k].stat <= 0) {
     for (i = 0; i < 3; i++) {
@@ -391,7 +401,7 @@ int Delaunay::whichcontainspt(const Point2D &p, int strict) {
   return k;
 }
 
-void Delaunay::erasetriangle(int a, int b, int c, int d0, int d1, int d2) {
+inline void Delaunay::erasetriangle(int a, int b, int c, int d0, int d1, int d2) {
   ulint key;
   int j = 0;
   key   = hashfn.int64(a) ^ hashfn.int64(b) ^ hashfn.int64(c);
@@ -404,7 +414,7 @@ void Delaunay::erasetriangle(int a, int b, int c, int d0, int d1, int d2) {
   ntri--;
 }
 
-int Delaunay::storetriangle(int a, int b, int c) {
+inline int Delaunay::storetriangle(int a, int b, int c) {
   ulint key;
   thelist[ntree].setme(a, b, c, &pts[0]);
   key = hashfn.int64(a) ^ hashfn.int64(b) ^ hashfn.int64(c);
@@ -420,7 +430,7 @@ int Delaunay::storetriangle(int a, int b, int c) {
   return (ntree - 1);
 }
 
-double Delaunay::interpolate(const Point2D &p, const std::vector<double> &fnvals, double defaultval) {
+inline double Delaunay::interpolate(const Point2D &p, const std::vector<double> &fnvals, double defaultval) {
   int n, i, j, k;
   double wgts[3];
   int ipts[3];

@@ -174,19 +174,12 @@ Rien n'a été changé pour ces points : il faut choisir le comportement voulu.
       d'inertie habituel a `-∫xy`. Convention voulue ? (un test existant fixe le signe actuel)
 - [ ] **`-2^2` vaut 4** dans tous les analyseurs d'expressions (−4 en Python ou Fortran).
 - [ ] **`nanoExprParser2`, variable inconnue** : renvoie 0 et `true` (un test existant le fixe). En faire une erreur ?
-- [ ] **`PeriodicNearestNeighbors::getNeighbors(dmax)`** oublie des voisins si `dmax > 1/gridSize`. Erreur, ou
-      recherche sur plus de cellules ?
 - [ ] **`histo::pdfNumBinsRange`** compte les valeurs inférieures à `min` dans la première classe.
 
 ### Effets de bord et interface
-- [ ] **`ColorTable`** : le constructeur appelle `srand(1234)`, ce qui réinitialise `rand()` pour toute l'application.
-- [ ] **`ColorTable`, couleurs aléatoires** : faute de frappe probable dans la distance (`r - prev_g`).
 - [ ] **`kwParser2::addKw`** ne remplace pas un mot-clé déjà défini.
-- [ ] **`fileTool::GetFileExt("/a.b/fichier")`** renvoie `b/fichier` (la version `cpp20` renvoie une chaîne vide).
 
 ### À finir ou à supprimer
-- [ ] `delaunay2D.hpp` n'inclut pas `<iostream>` : il ne compile pas seul.
-- [ ] `profiler.hpp` : la partie MPI ne compile pas avec `__MPI`.
 - [ ] `DeepNeuralNetwork.hpp` avant C++17 : utilisable dans un seul `.cpp`.
 - [ ] `catch_unit_tests/` : `catch.hpp` ne compile pas sur Mac ARM (instruction x86). Le mettre à jour, ou abandonner
       ces tests au profit de `doctests/` ?
@@ -213,3 +206,11 @@ Rien n'a été changé pour ces points : il faut choisir le comportement voulu.
     réseaux. Ils dépendent maintenant de `srand`. `save` garde tous les chiffres ; un fichier illisible est signalé.
   - `DANN` : `"softmax"` refaite (avec l'entropie croisée) ; paramètre de `"ELU"` à 1 par défaut (0 donnait `"ReLU"`) ;
     un nom d'activation inconnu est signalé et ignoré.
+- `PeriodicNearestNeighbors::getNeighbors(dmax)` ne manque plus de voisins quand `dmax > 1/gridSize`.
+- `ColorTable` a son propre générateur : `rand()` de l'application n'est plus modifié. **Les couleurs aléatoires changent**
+  (deux couleurs successives sont maintenant vraiment différentes), et un programme qui profitait sans le savoir du
+  `srand(1234)` aura d'autres tirages. Plus de boucle infinie si `distmax` est trop grand.
+- `fileTool::GetFileExt("/a.b/fichier")` renvoie une chaîne vide.
+- `delaunay2D.hpp` compile seul, et peut être inclus dans plusieurs `.cpp` (C++17).
+- `profiler.hpp` : la partie MPI fonctionne (min, moyenne et max sur les processus). La durée de `root` n'était pas
+  initialisée.

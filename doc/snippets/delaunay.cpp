@@ -1,5 +1,5 @@
-#include <iostream> // needed before delaunay2D.hpp
 #include "delaunay2D.hpp"
+#include <iostream>
 
 int main() {
   std::vector<Point2D> pts = {{0, 0}, {1, 0.01}, {1.02, 1}, {0, 0.98}, {0.5, 0.45}};

@@ -115,6 +115,10 @@ TEST_CASE("fileTool::paths and folders") {
   CHECK(fileTool::containsOnlyDigits("0123"));
   CHECK_FALSE(fileTool::containsOnlyDigits("12a"));
   CHECK(fileTool::GetFileExt("file") == "");
+  CHECK(fileTool::GetFileExt("/a.b/file") == ""); // was "b/file"
+  CHECK(fileTool::GetFileExt("./file") == "");
+  CHECK(fileTool::GetFileExt("../a.b/file.tar.gz") == "gz");
+  CHECK(fileTool::GetFileName("/a.b/file") == "file");
   CHECK(fileTool::GetFilePath("file.txt") == ".");
   CHECK(fileTool::GetFileName("file.txt") == "file");
   CHECK(fileTool::GetFileName("dir/file") == "file");

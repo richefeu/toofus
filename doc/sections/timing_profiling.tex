@@ -47,5 +47,7 @@ Without \code{ENABLE_PROFILING}, the macros do nothing, and have no cost: they c
 
 \tool{profiler.hpp}{the same for programs with OpenMP}
 
-The macros are the same. The table gives the minimum, mean and maximum durations over the threads. Compile with \texttt{-fopenmp}.
-\beware{Do not include it together with \hpp{profiler_serial.hpp}. The part for MPI (option \code{__MPI}) does not compile at the moment.}
+The macros are the same. With \texttt{-fopenmp}, the number of threads is part of the name of the file that is written.
+
+With MPI and the option \code{-D__MPI}, the table gives the minimum, mean and maximum durations over the processes; without it, the three values are the same. All the processes must have the same timers and call \code{PRINT_TIMERS} before \code{MPI_Finalize}. Only the process 0 prints and writes.
+\beware{Do not include it together with \hpp{profiler_serial.hpp}.}
