@@ -61,7 +61,7 @@ cd doctests
 make            # compile
 make run        # run all the tests
 \end{shell}
-Each file \code{xxx_test.cpp} is about one header. Any new \texttt{.cpp} file in this folder is compiled automatically. The programs \code{legacy_app} and \code{mpi_app} are separate because they need their own macros. On GitHub, all the tests are run after each push (\code{.github/workflows/tests.yml}).
+Each file \code{xxx_test.cpp} is about one header. Any new \texttt{.cpp} file in this folder is compiled automatically. The programs \code{legacy_app} and \code{mpi_app} are separate because they need their own macros. On GitHub, all the tests are run, and the examples are compiled, after each push (\code{.github/workflows/tests.yml}).
 
 \subsection*{Adding a header}
 \begin{enumerate}

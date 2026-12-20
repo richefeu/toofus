@@ -1,7 +1,7 @@
 // Example usage of CmdLine-single.h
 // This demonstrates that the single-header version works correctly
 
-#include "CmdLine.h"
+#include "../toofus-gate/tclap/CmdLine.h"
 #include <iostream>
 
 int main(int argc, char* argv[]) {

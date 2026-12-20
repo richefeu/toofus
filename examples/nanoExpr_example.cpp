@@ -1,6 +1,7 @@
 #include "../nanoExprParser2.hpp"
 #include <iomanip>
 #include <iostream>
+#include <sstream>
 
 int main() {
   nanoExprParser<double> parser;

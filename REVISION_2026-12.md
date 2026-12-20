@@ -207,4 +207,10 @@ Les applications ont seulement été **compilées** (vérification de syntaxe) a
 - `kwParser2::addKw` remplace un mot-clé déjà défini.
 - `catch_unit_tests/` est supprimé : ses tests étaient déjà dans `doctests/` (les deux qui manquaient, sur `AABB`, ont été
   ajoutés). `catch.hpp` reste disponible dans l'historique de git.
-- GitHub lance les tests à chaque push (`.github/workflows/tests.yml`).
+- GitHub lance les tests et compile les exemples à chaque push (`.github/workflows/tests.yml`).
+
+## 6. Après la version `v2026.12`
+
+- `DANN::save` et `DANN::load` : enregistrer un réseau entraîné, et le relire dans un autre programme. `load` règle aussi
+  les fonctions d'activation, qui sont communes à tous les réseaux du programme.
+- `examples/Makefile` compile tous les exemples.

@@ -58,5 +58,13 @@ int main() {
     if (nb % 5 == 0) printf("%5.2f  %7.3f  %7.3f\n", x, truth(x), y[0]);
   }
   printf("\nRMS distance to the truth: %.3f (the noise of the measurements was 0.05)\n", sqrt(sum / nb));
+
+  // STEP 6. Save it. Another program can use it without any training: this is what you need in a simulation.
+  net.save("network.txt");
+  DANN loaded;
+  if (!loaded.load("network.txt")) return 1; // the activation functions are also set
+  loaded.feedForward({scaled(1.0)});
+  loaded.getResults(y);
+  printf("The network read in network.txt: %.3f at x = 1 (truth: %.3f)\n", y[0], truth(1.0));
   return 0;
 }

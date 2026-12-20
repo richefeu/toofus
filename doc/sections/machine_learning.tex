@@ -35,12 +35,15 @@ The initial weights are drawn with \texttt{rand}: call \texttt{srand} for other 
 
 \begin{api}
 class DANN {
+  DANN();                                      // empty, for load
   DANN(const std::vector<unsigned> &topology); // neurons in each layer, from the inputs to the outputs
   void feedForward(const std::vector<double> &inputVals);
   void getResults(std::vector<double> &resultVals) const;
   void backProp(const std::vector<double> &targetVals);  // after feedForward
   double getCurrentError() const;
   double getRecentAverageError() const;
+  bool save(const std::string &filename) const;          // false, with a message, if it fails
+  bool load(const std::string &filename);
   static void setAverageSmoothingFactor(double factor);  // number of steps of this average
   static void setBias(double value);
 };
@@ -64,6 +67,9 @@ The names of the activation functions are \texttt{"ReLU"}, \texttt{"LReLU"}, \te
 The cost that is minimized is $\frac{1}{2}\sum(\mathrm{target}-\mathrm{output})^2$. With \texttt{"softmax"}, it is the cross-entropy $-\sum\mathrm{target}\,\log(\mathrm{output})$, and the sum of the targets has to be 1.
 
 Choose the weights initialization before the network is created.
+
+\texttt{save} writes a text file with everything that is needed to use the network: the topology, the bias, the names of the activation functions and the weights, without any loss. \texttt{load} replaces the network; if the file is wrong or incomplete, nothing is changed. The training can go on afterwards, but the learning rate and the momentum are not in the file. Both functions also accept a stream.
+\beware{The activation functions are shared by all the networks, and \texttt{load} sets them to those of the file. Two networks with different activation functions can thus not be used at the same time. If the functions are your own, they can not be saved: set them again in the program.}
 
 \beware{If you give your own functions, the derivative receives the \emph{activated} value $y=f(x)$, not $x$. For a hyperbolic tangent, it is $1-y^2$.}
 

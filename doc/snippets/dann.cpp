@@ -15,10 +15,15 @@ int main() {
     nn.backProp({x * x});
   }
 
+  // Save the trained network, and read it again (in another program, usually)
+  nn.save("build/net.txt");
+  DANN trained;
+  if (!trained.load("build/net.txt")) return 1;
+
   std::vector<double> y;
   for (double x : {-0.8, 0.0, 0.5}) {
-    nn.feedForward({x});
-    nn.getResults(y);
+    trained.feedForward({x});
+    trained.getResults(y);
     std::cout << "x = " << x << ", error < 0.05: " << (fabs(y[0] - x * x) < 0.05 ? "yes" : "no") << '\n';
   }
   return 0;

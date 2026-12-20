@@ -2,7 +2,7 @@
 
 | File | What it does | Time |
 |---|---|---|
-| `1_first_steps.cpp` | The 5 steps of any use of the network: settings, creation, data, training, use. It learns a curve from noisy points. | 1 s |
+| `1_first_steps.cpp` | The 6 steps of any use of the network: settings, creation, data, training, use, save. It learns a curve from noisy points. | 1 s |
 | `2_cartpole.cpp` | The network learns **by itself** to swing up a pole on a cart, and to keep it in balance. | about 30 s |
 
 ```sh

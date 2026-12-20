@@ -36,3 +36,7 @@ jobs:
         run: ./obj/legacy_app
       - name: Tests of the MPI part (with a false MPI)
         run: ./obj/mpi_app
+      - name: Compile the examples
+        if: ${{ !cancelled() }} # even if a test fails
+        working-directory: examples
+        run: make -k -j4 CXX=${{ matrix.cxx }}

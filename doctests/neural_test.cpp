@@ -3,6 +3,10 @@
 #include "doctest.h"
 
 #include <cstdio>
+#include <fstream>
+#include <iterator>
+#include <sstream>
+#include <string>
 
 TEST_CASE("NeuralNetwork::matrix tools") {
   cmatrix A = {{1, 2}, {3, 4}, {5, 6}}, B = cmatrix_create(3, 2), none;
@@ -321,4 +325,120 @@ TEST_CASE("Neuron::an unknown activation function changes nothing") {
   net.feedForward({0.3});
   net.getResults(after);
   CHECK(before == after);
+}
+
+static void defaultActivations() {
+  Neuron::setActivation("tanh", HIDDEN_LAYERS);
+  Neuron::setActivation("none", OUTPUT_LAYER);
+  Neuron::setHiddenLayerActivationFunctionParameter(1.0);
+  Neuron::setOutputLayerActivationFunctionParameter(1.0);
+}
+
+static std::vector<double> answer(DANN &net, const std::vector<double> &in) {
+  std::vector<double> y;
+  net.feedForward(in);
+  net.getResults(y);
+  return y;
+}
+
+TEST_CASE("DANN::save and load give exactly the same network") {
+  const std::vector<double> in = {0.3, -0.7}, target = {0.2, 0.5, 0.3};
+  for (const char *hidden : {"ReLU", "LReLU", "ELU", "tanh", "sigmoid", "none"}) {
+    for (const char *output : {"ELU", "tanh", "softmax", "none"}) {
+      CAPTURE(hidden);
+      CAPTURE(output);
+      Neuron::setHiddenLayerActivationFunctionParameter(0.6);
+      Neuron::setOutputLayerActivationFunctionParameter(0.8);
+      Neuron::setActivation(hidden, HIDDEN_LAYERS);
+      Neuron::setActivation(output, OUTPUT_LAYER);
+      Neuron::setLearningRate(0.01);
+      Neuron::setMomentum(0.0); // the last changes of the weights are not saved
+      DANN::setBias(0.9);
+      DANN net({2, 4, 5, 3});
+      DANN::setBias(1.0);
+      for (int i = 0; i < 10; i++) {
+        net.feedForward(in);
+        net.backProp(target);
+      }
+      const std::vector<double> before = answer(net, in);
+      std::stringstream file;
+      REQUIRE(net.save(file));
+
+      defaultActivations(); // load has to bring the right ones back
+      DANN cpy;
+      srand(5);
+      const int r = rand();
+      srand(5);
+      REQUIRE(cpy.load(file));
+      CHECK(rand() == r); // the random numbers of the application are not disturbed
+      CHECK(answer(cpy, in) == before);
+
+      // the training can go on
+      net.feedForward(in);
+      net.backProp(target);
+      cpy.feedForward(in);
+      cpy.backProp(target);
+      CHECK(answer(cpy, in) == answer(net, in));
+    }
+  }
+  defaultActivations();
+  Neuron::setLearningRate(0.1);
+  Neuron::setMomentum(0.5);
+}
+
+TEST_CASE("DANN::load refuses a bad file and changes nothing") {
+  const char *name = "dann_test.txt";
+  DANN net({1, 3, 2}), other({2, 2, 1});
+  REQUIRE(net.save(name));
+  std::ifstream is(name);
+  const std::string text((std::istreambuf_iterator<char>(is)), std::istreambuf_iterator<char>());
+  is.close();
+  std::remove(name);
+
+  const std::vector<double> before = answer(other, {0.1, 0.2});
+  CHECK_FALSE(other.load(name)); // it does not exist anymore
+  CHECK_FALSE(other.save("a/folder/that/does/not/exist/net.txt"));
+  CHECK_FALSE(DANN().save(name));
+  // the file is cut, anywhere
+  for (size_t length = 0; length + 1 < text.size(); length++) {
+    CAPTURE(length);
+    std::istringstream cut(text.substr(0, length));
+    CHECK_FALSE(other.load(cut));
+  }
+  const char *changes[][2] = {
+      {"DANN 1", "DANN 2"}, {"topology 3 1", "topology 3 -1"}, {"topology 3 1", "topology 3 999999999"},
+      {"tanh", "tanhh"},    {"hidden tanh", "hidden softmax"}, {"weights", "weights x"}};
+  for (auto &c : changes) {
+    CAPTURE(c[1]);
+    std::string bad = text;
+    REQUIRE(bad.find(c[0]) != std::string::npos);
+    bad.replace(bad.find(c[0]), std::string(c[0]).size(), c[1]);
+    std::istringstream file(bad);
+    CHECK_FALSE(other.load(file));
+  }
+  CHECK(answer(other, {0.1, 0.2}) == before);
+  std::istringstream good(text);
+  CHECK(other.load(good));
+  CHECK(answer(other, {0.4}) == answer(net, {0.4}));
+
+  // a training that exploded
+  net.feedForward({0.5});
+  net.backProp({std::nan(""), 0.0});
+  std::ostringstream os;
+  CHECK_FALSE(net.save(os));
+  CHECK(os.str().empty());
+}
+
+TEST_CASE("DANN::save and load with the functions of the user") {
+  auto f = [](double x) { return x / (1.0 + std::fabs(x)); };
+  auto d = [](double y) { return (1.0 - std::fabs(y)) * (1.0 - std::fabs(y)); };
+  Neuron::setHiddenLayerActivation(f, d);
+  DANN net({1, 3, 1}), cpy;
+  const std::vector<double> before = answer(net, {0.4});
+  std::stringstream file;
+  REQUIRE(net.save(file));
+  CHECK(file.str().find("hidden custom") != std::string::npos);
+  REQUIRE(cpy.load(file)); // the current function is kept
+  CHECK(answer(cpy, {0.4}) == before);
+  defaultActivations();
 }

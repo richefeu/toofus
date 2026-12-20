@@ -25,6 +25,8 @@
 #include <fstream>
 #include <functional>
 #include <iostream>
+#include <limits>
+#include <locale>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -53,6 +55,8 @@ typedef std::vector<Neuron> Layer;
 // ********* NEURON **********
 // ***************************
 class Neuron {
+  friend class DANN; // DANN::save and DANN::load need the weights
+
 public:
   Neuron(unsigned numOutputs, unsigned myIndex) {
     for (unsigned c = 0; c < numOutputs; ++c) {
@@ -167,6 +171,7 @@ public:
                                        std::function<double(double)> funcDerivative) {
     hiddenLayerActivationFunction           = func;
     hiddenLayerActivationFunctionDerivative = funcDerivative;
+    hiddenLayerActivationName               = "custom";
   }
 
   static void setOutputLayerActivation(std::function<double(double)> func,
@@ -174,6 +179,7 @@ public:
     outputLayerActivationFunction           = func;
     outputLayerActivationFunctionDerivative = funcDerivative;
     outputLayerSoftmax                      = false;
+    outputLayerActivationName               = "custom";
   }
 
   /*
@@ -244,10 +250,12 @@ public:
     if (hiddenOrOutput == HIDDEN_LAYERS) {
       Neuron::hiddenLayerActivationFunction           = Function;
       Neuron::hiddenLayerActivationFunctionDerivative = FunctionDerivative;
+      Neuron::hiddenLayerActivationName               = activationName;
     } else if (hiddenOrOutput == OUTPUT_LAYER) {
       Neuron::outputLayerActivationFunction           = Function;
       Neuron::outputLayerActivationFunctionDerivative = FunctionDerivative;
       Neuron::outputLayerSoftmax                      = (activationName == "softmax");
+      Neuron::outputLayerActivationName               = activationName;
     }
   }
 
@@ -290,6 +298,8 @@ private:
   static std::function<double(double)> outputLayerActivationFunction;
   static std::function<double(double)> outputLayerActivationFunctionDerivative;
   static bool outputLayerSoftmax;
+  static std::string hiddenLayerActivationName; // "custom" for the functions given by the user
+  static std::string outputLayerActivationName;
 
   static double weightInitMultiplier;
   static double weightInitShift;
@@ -326,7 +336,9 @@ DANN_INLINE_VAR std::function<double(double)> Neuron::outputLayerActivationFunct
 DANN_INLINE_VAR std::function<double(double)> Neuron::outputLayerActivationFunctionDerivative = [](double) -> double {
   return 1.0;
 };
-DANN_INLINE_VAR bool Neuron::outputLayerSoftmax = false;
+DANN_INLINE_VAR bool Neuron::outputLayerSoftmax               = false;
+DANN_INLINE_VAR std::string Neuron::hiddenLayerActivationName = "tanh";
+DANN_INLINE_VAR std::string Neuron::outputLayerActivationName = "none";
 
 DANN_INLINE_VAR double Neuron::eta   = 0.1;
 DANN_INLINE_VAR double Neuron::alpha = 0.5;
@@ -342,6 +354,9 @@ DANN_INLINE_VAR double Neuron::weightInitShift      = 0.0;
 // ***********************************************************
 class DANN {
 public:
+  /// An empty network, to be filled with load
+  DANN() {}
+
   DANN(const std::vector<unsigned> &topology) {
     unsigned numLayers = topology.size();
     for (unsigned layerNum = 0; layerNum < numLayers; ++layerNum) {
@@ -357,6 +372,7 @@ public:
   }
 
   void feedForward(const std::vector<double> &inputVals) {
+    assert(!m_layers.empty());
     assert(inputVals.size() == m_layers[0].size() - 1);
 
     for (unsigned i = 0; i < inputVals.size(); ++i) { m_layers[0][i].setOutputVal(inputVals[i]); }
@@ -423,6 +439,88 @@ public:
     return m_error;
   }
 
+  /**
+   * \brief Save the network in a text file: topology, bias, activation functions and weights (without any loss).
+   *
+   * The learning rate, the momentum and the last changes of the weights are not saved. The functions given by the user
+   * (setHiddenLayerActivation, setOutputLayerActivation) can not be saved: only the word "custom" is written.
+   *
+   * \return false, with a message, if the file can not be written or if a weight is not a finite number.
+   */
+  bool save(const std::string &filename) const {
+    std::ostringstream os; // nothing is written in the file if there is a problem
+    if (!save(os)) return false;
+    std::ofstream file(filename.c_str());
+    file << os.str();
+    file.close();
+    if (!file) {
+      std::cerr << "@DANN::save, cannot write " << filename << '\n';
+      return false;
+    }
+    return true;
+  }
+
+  bool save(std::ostream &os) const {
+    if (m_layers.empty()) {
+      std::cerr << "@DANN::save, the network is empty\n";
+      return false;
+    }
+    std::ostringstream out;
+    out.imbue(std::locale::classic());
+    out.precision(std::numeric_limits<double>::max_digits10);
+    out << "DANN 1\n"; // version of the format
+    out << "topology " << m_layers.size();
+    for (size_t l = 0; l < m_layers.size(); ++l) { out << ' ' << m_layers[l].size() - 1; }
+    out << "\nbias " << m_layers[0].back().getOutputVal() << '\n';
+    out << "hidden " << Neuron::hiddenLayerActivationName << ' ' << Neuron::hiddenLayerActivationFunctionParameter
+        << '\n';
+    out << "output " << Neuron::outputLayerActivationName << ' ' << Neuron::outputLayerActivationFunctionParameter
+        << '\n';
+    out << "weights\n"; // a line for each neuron (the last one of each layer is the bias)
+    for (size_t l = 0; l + 1 < m_layers.size(); ++l) {
+      for (size_t n = 0; n < m_layers[l].size(); ++n) {
+        const std::vector<Connection> &connections = m_layers[l][n].m_outputWeights;
+        for (size_t c = 0; c < connections.size(); ++c) {
+          if (!std::isfinite(connections[c].weight)) {
+            std::cerr << "@DANN::save, a weight is not a finite number (learning rate too big?)\n";
+            return false;
+          }
+          out << (c == 0 ? "" : " ") << connections[c].weight;
+        }
+        out << '\n';
+      }
+    }
+    out << "end\n";
+    os << out.str();
+    return bool(os);
+  }
+
+  /**
+   * \brief Replace the network by the one of a file written by save.
+   *
+   * Beware: the activation functions are shared by all the networks, and they are set to those of the file. If they
+   * were given by the user ("custom"), they have to be set again by the program: the current ones are kept, with a
+   * message.
+   *
+   * \return false, with a message, if the file can not be read. The network and the settings are then unchanged.
+   */
+  bool load(const std::string &filename) {
+    std::ifstream file(filename.c_str());
+    if (!file) {
+      std::cerr << "@DANN::load, cannot open " << filename << '\n';
+      return false;
+    }
+    return load(file);
+  }
+
+  bool load(std::istream &stream) {
+    const std::locale previous = stream.imbue(std::locale::classic());
+    const bool ok              = read(stream);
+    stream.imbue(previous);
+    if (!ok) { std::cerr << "@DANN::load, this is not a complete file written by DANN::save\n"; }
+    return ok;
+  }
+
   static void setAverageSmoothingFactor(double factor) {
     DANN::m_recentAverageSmoothingFactor = factor;
   }
@@ -431,6 +529,65 @@ public:
   }
 
 private:
+  static bool isActivationName(const std::string &name, bool isOutputLayer) {
+    return name == "ReLU" || name == "LReLU" || name == "ELU" || name == "tanh" || name == "sigmoid" ||
+           name == "none" || name == "custom" || (isOutputLayer && name == "softmax");
+  }
+
+  // The network and the settings are modified only at the end, when everything has been read
+  bool read(std::istream &is) {
+    std::string word, hiddenName, outputName;
+    int version   = 0;
+    long nbLayers = 0;
+    double bias = 0.0, hiddenParam = 0.0, outputParam = 0.0;
+    if (!(is >> word >> version) || word != "DANN" || version != 1) return false;
+    if (!(is >> word >> nbLayers) || word != "topology" || nbLayers < 1) return false;
+    std::vector<size_t> topology;
+    for (long l = 0; l < nbLayers; ++l) {
+      long nb = 0;
+      if (!(is >> nb) || nb < 1) return false;
+      topology.push_back((size_t)nb);
+    }
+    if (!(is >> word >> bias) || word != "bias") return false;
+    if (!(is >> word >> hiddenName >> hiddenParam) || word != "hidden") return false;
+    if (!(is >> word >> outputName >> outputParam) || word != "output") return false;
+    if (!isActivationName(hiddenName, false) || !isActivationName(outputName, true)) return false;
+    if (!(is >> word) || word != "weights") return false;
+
+    std::vector<Layer> layers;
+    for (size_t l = 0; l < topology.size(); ++l) {
+      const size_t nbOutputs = (l + 1 < topology.size()) ? topology[l + 1] : 0;
+      layers.push_back(Layer());
+      for (size_t n = 0; n <= topology[l]; ++n) {
+        Neuron neuron(0, (unsigned)n); // without connection, so that rand() is not called
+        for (size_t c = 0; c < nbOutputs; ++c) {
+          Connection connection;
+          if (!(is >> connection.weight)) return false;
+          neuron.m_outputWeights.push_back(connection);
+        }
+        layers.back().push_back(neuron);
+      }
+      layers.back().back().setOutputVal(bias);
+    }
+    if (!(is >> word) || word != "end") return false;
+
+    m_layers.swap(layers);
+    m_error              = 0.0;
+    m_recentAverageError = 0.0;
+    if (hiddenName == "custom" || outputName == "custom") {
+      std::cerr << "@DANN::load, this network uses activation functions given by the user: don't forget to set them\n";
+    }
+    if (hiddenName != "custom") {
+      Neuron::setHiddenLayerActivationFunctionParameter(hiddenParam);
+      Neuron::setActivation(hiddenName, HIDDEN_LAYERS);
+    }
+    if (outputName != "custom") {
+      Neuron::setOutputLayerActivationFunctionParameter(outputParam);
+      Neuron::setActivation(outputName, OUTPUT_LAYER);
+    }
+    return true;
+  }
+
   static void applySoftmax(Layer &layer) {
     const size_t nb = layer.size() - 1; // without the bias
     if (nb == 0) return;
